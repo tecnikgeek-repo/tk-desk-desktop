@@ -58,6 +58,8 @@ ATTESA_CONFERMA = 30         # secondi per «Accetta» sul computer controllato,
 ATTESA_RISPOSTA = ATTESA_CONFERMA + 20   # chi chiama aspetta anche la conferma dell'altra persona
 ATTESA_COLLEGAMENTO = 25     # secondi perché WebRTC si colleghi
 ATTESA_STRETTA = 20          # secondi per ogni passo della stretta di mano (sfida, offerta)
+INTERROTTA = ("La password non è stata verificata: i due computer non si sono scambiati tutti i messaggi. "
+              "Controlla che tk-desk sia aperto una volta sola su tutti e due, poi riprova.")
 PEZZO_FILE = 16 * 1024
 SCADENZA_PASSWORD = 600      # la monouso cambia da sola dopo 10 minuti senza collegamenti
 CONTROLLO_SCADENZA = 5       # ogni quanti secondi si guarda se è scaduta
@@ -547,8 +549,9 @@ class Motore:
         finally:
             self._strette.pop(da, None)
         if d3 is None or not sp.conferma_valida(d3.get("c")):
+            # contano entrambi come tentativo; ma se l'offerta non è arrivata la password può essere giusta
             await self._tentativo_sbagliato(da)
-            await self._rifiuta(da, "password", n=n)
+            await self._rifiuta(da, "password" if d3 is not None else "interrotta", n=n)
             return None
         corpo = str(d3.get("corpo", ""))
         try:
@@ -830,12 +833,14 @@ class Motore:
                 if str(d_.get("n", "")) == n or (tipo_ == "rifiuto" and not d_.get("n")):
                     return tipo_, d_
 
+        sfida_arrivata, partita = False, time.monotonic()
         self.s.stato_chiamata.emit(chiave_s, "Chiamo il computer… Dall'altra parte devono premere «Accetta».")
         try:
             await self._in_thread(self.ce.invia, id_remoto, "chiamata",
                                   {"v": ce.PROTOCOLLO, "n": n, "p": sp.messaggio(), "fissa": fissa})
             tipo, d = await prendi(ATTESA_STRETTA + 10)
             if tipo == "sfida":
+                sfida_arrivata = True
                 try:
                     await self._in_thread(sp.finisci, d.get("p", ""))
                     giusta = sp.conferma_valida(d.get("c"))
@@ -865,6 +870,7 @@ class Motore:
             motivi = {"password": "Password sbagliata.",
                       "bloccato": f"Troppe password sbagliate: il computer non accetta tentativi per {minuti} "
                                   f"minut{'o' if minuti == 1 else 'i'}.",
+                      "interrotta": INTERROTTA,
                       "occupato": "Quel computer è già in una sessione con qualcun altro.",
                       "rifiutato": "L'altra persona non ha accettato il collegamento (o non ha risposto in 30 secondi).",
                       "manomesso": "Il collegamento è stato alterato per strada: interrotto per sicurezza.",
@@ -873,6 +879,11 @@ class Motore:
                 motivo = "Su quel computer c'è una versione vecchia di tk-desk: va aggiornata."
             else:
                 motivo = motivi.get(d.get("motivo"), "Collegamento rifiutato.")
+                if d.get("motivo") == "password" and (
+                        sfida_arrivata or time.monotonic() - partita > ATTESA_STRETTA - 2):
+                    # tk-desk fino alla 1.2.6 dice «password» anche quando si perde un messaggio: se la sfida è
+                    # arrivata qui la password è già risultata giusta, se no il rifiuto è per tempo scaduto
+                    motivo = INTERROTTA
             return await self._chiudi(sess, motivo, avvisa=False)
         corpo = str(d.get("corpo", ""))
         try:

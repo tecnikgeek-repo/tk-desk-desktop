@@ -21,6 +21,7 @@ from tkdesk.kit import (
 )
 from tkdesk.sessione import ATTESA_CONFERMA, Motore
 from tkdesk.tk_licenza_qt import dentro_lo_schermo, testata_compatta
+from tkdesk.unica import NON_RISPONDE, PRESA, CopiaUnica
 from tkdesk.util import (
     IS_LINUX, IS_MAC, IS_WIN, Settings, Veglia, avvio_automatico, human_size, is_installed, log_dir,
     nascondi_dalla_cattura, open_path, videos_dir,
@@ -878,8 +879,8 @@ class NonPresidiato(TkDialog):
         self.err.setWordWrap(True)
         self.body.addWidget(self.err)
         stato = "attiva" if win.motore.ha_password_fissa() else "non impostata"
-        if win.motore.ha_password_fissa() and win.motore._chiave_fissa()[0] != 2:
-            stato += " (impostata con una versione di prima: scrivila di nuovo qui sopra per la protezione più forte)"
+        if win.motore.ha_password_fissa() and not win.motore._chiave_fissa():
+            stato = "non leggibile su questo computer: scrivila di nuovo qui sopra"
         info = QLabel(f"Password fissa: {stato}.")
         info.setObjectName("asub")
         info.setWordWrap(True)
@@ -2090,9 +2091,19 @@ def main():
     if selftest:
         _selftest(app, settings, selftest)
         return
+    copia = CopiaUnica(util.data_dir())
+    esito = copia.prendi(mostra="--in-sottofondo" not in argv)
+    if esito != PRESA:
+        if esito == NON_RISPONDE:
+            tk_warn(None, APP_TITLE, "tk-desk è già aperto ma non risponde. Riavvia il computer e riprova.")
+        sys.exit(0)
+    settings = Settings()     # rilette: la copia di prima può averle salvate mentre si chiudeva
     util.pulisci_in_arrivo()
     motore = Motore(settings)
     win = Principale(settings, motore)
+    guardia = QTimer(win)     # tk-desk aperto un'altra volta: si porta davanti questa finestra
+    guardia.timeout.connect(lambda: win._mostra() if not win.uscita and copia.chiesto_di_mostrare() else None)
+    guardia.start(400)
     lic = app.licenza
     # chi ha già visto il benvenuto di una versione di prima ha già acconsentito al centralino
     gia_visto = bool(settings.value("welcome_ok", False)) or bool(lic is not None and lic.ricordo("benvenuto_agpl"))

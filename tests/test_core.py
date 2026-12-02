@@ -596,6 +596,49 @@ def main():
             host.azzera_tentativi()
     prova("la password monouso cambia da sola dopo un periodo senza collegamenti", inattivita)
 
+    def messaggio_perso():
+        a_riposo()
+        host.azzera_tentativi()
+        vecchia, vero = sessione.ATTESA_STRETTA, host.ce.invia
+        sessione.ATTESA_STRETTA = 3
+        host.ce.invia = lambda a, tipo, d: None if tipo == "sfida" else vero(a, tipo, d)   # letta da un'altra copia
+        try:
+            k = ctrl.connetti(id_h, host.password)
+            x = rc.aspetta("sessione_chiusa", test=lambda a: a[0] == k)
+            assert "Password sbagliata" not in x[0][1] and "aperto una volta sola" in x[0][1], x
+        finally:
+            sessione.ATTESA_STRETTA, host.ce.invia = vecchia, vero
+            host.azzera_tentativi()
+    prova("messaggio perso: non si dice «Password sbagliata»", messaggio_perso)
+
+    def copia_unica():
+        import subprocess
+        import tempfile
+        import threading
+        from tkdesk.unica import GIA_APERTA, NON_RISPONDE, PRESA, CopiaUnica
+        cart = tempfile.mkdtemp(prefix="tkdesk-unica-")
+        a, b = CopiaUnica(cart), CopiaUnica(cart)
+        assert a.prendi() == PRESA
+        assert b.prendi(attesa=0.5) == NON_RISPONDE
+        assert b.prendi(mostra=False, attesa=0.5) == GIA_APERTA
+        threading.Timer(0.5, a.chiesto_di_mostrare).start()
+        assert b.prendi(attesa=5) == GIA_APERTA
+        threading.Timer(0.5, a.lascia).start()      # riapertura dopo un aggiornamento
+        assert b.prendi(attesa=5) == PRESA
+        b.lascia()
+        if not getattr(sys, "frozen", False):       # programma ucciso: il blocco si libera da solo
+            cod = ("import sys,time; sys.path.insert(0, sys.argv[1]); from tkdesk.unica import CopiaUnica as C; "
+                   "c = C(sys.argv[2]); print(c.prendi(), flush=True); time.sleep(60)")
+            radice = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            p = subprocess.Popen([sys.executable, "-c", cod, radice, cart], stdout=subprocess.PIPE, text=True)
+            assert p.stdout.readline().strip() == PRESA
+            assert a.prendi(mostra=False, attesa=0.3) == GIA_APERTA
+            p.kill()
+            p.wait()
+            assert a.prendi(attesa=3) == PRESA
+            a.lascia()
+    prova("una sola copia di tk-desk aperta", copia_unica)
+
     host.ferma()
     ctrl.ferma()
     if util.IS_LINUX:
