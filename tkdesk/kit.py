@@ -207,38 +207,9 @@ def ic(name, color="#ffffff", size=20):
 
 
 def render_icon(size=64):
-    """Logo di tk-desk: quadrato navy, schermo bianco con il piede e la freccia del mouse verde smeraldo."""
-    img = QImage(size, size, QImage.Format.Format_ARGB32)
-    img.fill(Qt.GlobalColor.transparent)
-    p = QPainter(img)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    p.setPen(Qt.PenStyle.NoPen)
-    g = QLinearGradient(0, 0, size, size)
-    g.setColorAt(0, QColor("#1e293b"))
-    g.setColorAt(1, QColor(NAVY))
-    p.setBrush(QBrush(g))
-    p.drawRoundedRect(0, 0, size, size, size * 0.24, size * 0.24)
-    # schermo
-    p.setBrush(QColor("#ffffff"))
-    p.drawRoundedRect(QRectF(size * .14, size * .2, size * .72, size * .48), size * .06, size * .06)
-    p.setBrush(QColor(NAVY_2))
-    p.drawRoundedRect(QRectF(size * .19, size * .25, size * .62, size * .38), size * .03, size * .03)
-    # piede
-    p.setBrush(QColor("#ffffff"))
-    p.drawRoundedRect(QRectF(size * .44, size * .68, size * .12, size * .08), size * .01, size * .01)
-    p.drawRoundedRect(QRectF(size * .32, size * .75, size * .36, size * .06), size * .03, size * .03)
-    # freccia del mouse
-    path = QPainterPath(QPointF(size * .42, size * .3))
-    for x, y in ((.42, .58), (.49, .51), (.54, .62), (.59, .6), (.54, .49), (.64, .49)):
-        path.lineTo(QPointF(size * x, size * y))
-    path.closeSubpath()
-    p.setBrush(QColor(ACCENT_2))
-    pen = QPen(QColor("#ffffff"), max(1.0, size * .02))
-    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-    p.setPen(pen)
-    p.drawPath(path)
-    p.end()
-    return QPixmap.fromImage(img)
+    """L'icona del programma (QPixmap)."""
+    from tkdesk.icona_app import immagine
+    return QPixmap.fromImage(immagine(size))
 
 
 def shadow(widget, blur=30, dy=6, alpha=45):
