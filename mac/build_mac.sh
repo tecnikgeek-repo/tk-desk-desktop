@@ -90,6 +90,7 @@ echo "== dmg"
 STAGE="$(mktemp -d)"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applicazioni"
+cp "mac/Come installare tk-desk.pdf" "$STAGE/"  # guida con i passi, da librerie/guida_installa.py ... mac
 cp mac/LEGGIMI.txt "$STAGE/Leggimi - primo avvio.txt"
 DMG="dist/tk-desk-$VERSION-mac-$ARCH.dmg"
 for tentativo in 1 2 3 4; do
