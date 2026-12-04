@@ -1798,7 +1798,7 @@ class Principale(QMainWindow):
             dati=[("Impostazioni e rubrica", util.data_dir(), "Password fissa e rubrica sono cifrate su questo computer.")],
             url_sorgente=URL_SORGENTE, cartella_licenze=util.cartella_licenze(),
             su_aggiornamenti=lambda: self.check_updates(True),
-            su_icona_desktop=self._icona_desktop if util.IS_WIN else None, parent=self)
+            su_icona_desktop=self._icona_desktop if util.IS_WIN else None, altrove=("C'è anche per Android e iPhone", "https://pietrodefilippis.it/app/"), parent=self)
 
     def _icona_desktop(self):
         try:
