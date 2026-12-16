@@ -23,8 +23,6 @@ NATIVE_LINUX = [
      "http://www.portaudio.com/ e https://packages.ubuntu.com/source/jammy/portaudio19"),
     ("libjack-jackd2-0", "JACK (libjack.so.0, la chiede PortAudio)", "LGPL-2.1-or-later",
      "https://jackaudio.org/ e https://packages.ubuntu.com/source/jammy/jackd2"),
-    ("libxcb-cursor0", "libxcb-cursor (libxcb-cursor.so.0, serve a Qt con X11)", "MIT/X11",
-     "https://gitlab.freedesktop.org/xorg/lib/libxcb-cursor"),
 ]
 QT_SORGENTE = ("https://download.qt.io/official_releases/QtForPython/ e "
                "https://code.qt.io/cgit/pyside/pyside-setup.git")
@@ -185,6 +183,12 @@ def prepara(dest, mac=False, linux=False):
                 versione = "—"
             righe.append(f"{titolo} | {versione} (pacchetto Ubuntu {deb}) | {lic_n} | {src}")
             shutil.copyfile(os.path.join(cartella, "copyright"), os.path.join(dest, f"{deb}-copyright.txt"))
+    if linux:   # da linux/librerie_x11.sh
+        x11 = os.path.join(ROOT, "build", "x11", "licenze")
+        if os.path.isdir(x11):
+            shutil.copytree(x11, dest, dirs_exist_ok=True)
+            righe.append("Librerie di Qt per X11: libxcb-cursor, -icccm, -image, -keysyms, -render-util, -shape, -util, -xkb, libxkbcommon "
+                         "| pacchetti Ubuntu | MIT/X11 (libx*-copyright.txt) | https://xcb.freedesktop.org/ e https://xkbcommon.org/")
     if mac or linux:
         righe.append("PyInstaller (programma di avvio dentro l'app) | — | GPL-2.0-or-later con eccezione per il "
                      "programma di avvio | https://github.com/pyinstaller/pyinstaller")

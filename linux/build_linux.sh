@@ -52,7 +52,7 @@ prendi() {   # prendi <pacchetto> <libreria da cercare> <nome nel pacchetto>
 }
 prendi libportaudio2 'libportaudio.so.2.*' libportaudio.so.2 || echo "   senza PortAudio la chiamata vocale non funziona"
 prendi libjack-jackd2-0 'libjack.so.0.*' libjack.so.0 || true
-prendi libxcb-cursor0 'libxcb-cursor.so.0.*' libxcb-cursor.so.0 || echo "   senza libxcb-cursor Qt va solo con Wayland"
+bash linux/librerie_x11.sh
 
 if [ "${SKIP_CORE_TEST:-0}" != "1" ]; then
     echo "== prove del motore (due tk-desk in locale, sessione WebRTC vera) e delle finestre"
@@ -152,6 +152,8 @@ if command -v Xvfb >/dev/null; then
 else
     echo "   Xvfb non c'è: prova X11 saltata"
 fi
+
+bash linux/prova_x11.sh "$OUT" --selftest FOTO
 
 if [ "${SKIP_UPDATE_TEST:-0}" != "1" ]; then
     echo "== test aggiornamento automatico"

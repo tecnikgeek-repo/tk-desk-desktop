@@ -1,6 +1,7 @@
 # -*- mode: python -*-
 # PyInstaller: crea la cartella «dist/tk-desk» per Linux, poi build_linux.sh la mette nell'AppImage.
 # Uso: pyinstaller --noconfirm --clean linux/tk-desk-linux.spec
+import glob
 import os
 
 from PyInstaller.utils.hooks import collect_submodules
@@ -10,13 +11,14 @@ ROOT = os.path.abspath(os.path.join(SPECPATH, ".."))
 # cartella «licenze» preparata da tools_licenze.py --linux (vedi build_linux.sh): finisce in _internal/licenze
 LICENZE = os.path.join(ROOT, "build", "licenze")
 # librerie prese dai pacchetti Ubuntu (apt-get download, non installate): PortAudio non c'è in Ubuntu di base,
-# JACK lo chiede PortAudio e manca nella 24.04 di base, libxcb-cursor serve a Qt con X11
+# JACK lo chiede PortAudio e manca nella 24.04 di base
 LIBS = os.path.join(ROOT, "build", "linux-libs")
 extra_bin = []
-for deb, nome in (("libportaudio2", "libportaudio.so.2"), ("libjack-jackd2-0", "libjack.so.0"),
-                  ("libxcb-cursor0", "libxcb-cursor.so.0")):
+for deb, nome in (("libportaudio2", "libportaudio.so.2"), ("libjack-jackd2-0", "libjack.so.0")):
     if os.path.isfile(os.path.join(LIBS, deb, nome)):
         extra_bin.append((os.path.join(LIBS, deb, nome), "."))
+# librerie di Qt per X11 (MIT/X11), messe nel pacchetto da librerie_x11.sh
+extra_bin += [(f, ".") for f in sorted(glob.glob(os.path.join(ROOT, "build", "x11", "lib", "*")))]
 
 datas = [(os.path.join(ROOT, "assets", "tk-desk-512.png"), "assets")]
 if os.path.isdir(LICENZE):
