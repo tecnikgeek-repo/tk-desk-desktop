@@ -4,7 +4,7 @@ import html
 import time
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QThread, QUrl, Signal
-from PySide6.QtGui import QBrush, QColor, QDesktopServices, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QDesktopServices, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (QDialog, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QLayout, QProgressBar,
                                QPushButton, QVBoxLayout)
 
@@ -27,11 +27,11 @@ GREEN = "#16a34a"
 RED = "#dc2626"
 
 STYLE = f"""
-QMainWindow {{ background:#e9edf4; }}
+QMainWindow {{ background:#f4f5f7; }}
 QWidget {{ font-size:13px; color:{NAVY}; }}
 QWidget#canvas {{ background:transparent; }}
 QScrollArea {{ background:transparent; border:0; }}
-QFrame#header {{ background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 {NAVY},stop:1 #1b2a4a); border-radius:16px; }}
+QFrame#header {{ background:{NAVY}; border-radius:16px; }}
 QFrame#card {{ background:#ffffff; border-radius:16px; }}
 QFrame#tile {{ background:#ffffff; border-radius:14px; }}
 QLabel#brand {{ color:#fff; font-size:19px; font-weight:800; }}
@@ -48,8 +48,8 @@ QPushButton:hover {{ background:{GRAY_100}; border-color:{GRAY_400}; }}
 QPushButton:disabled {{ color:{GRAY_300}; background:{GRAY_50}; }}
 QPushButton#ghost {{ background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.14); color:#fff; }}
 QPushButton#ghost:hover {{ background:rgba(255,255,255,.18); }}
-QPushButton#accent {{ background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 {ACCENT_2},stop:1 {ACCENT_D}); border:0; color:#fff; font-weight:800; padding:0 18px; }}
-QPushButton#accent:hover {{ background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #34d399,stop:1 {ACCENT}); }}
+QPushButton#accent {{ background:{ACCENT}; border:0; color:#fff; font-weight:800; padding:0 18px; }}
+QPushButton#accent:hover {{ background:{ACCENT_D}; }}
 QPushButton#accent:disabled {{ background:{GRAY_300}; color:#fff; }}
 QPushButton#mini {{ min-width:32px; max-width:32px; min-height:32px; padding:0; border-radius:9px; }}
 QPushButton#chip {{ background:{GRAY_100}; border:1px solid {GRAY_200}; border-radius:15px; min-height:30px; padding:0 12px; color:{NAVY_3}; }}
@@ -65,16 +65,14 @@ QLineEdit:focus {{ background:#fff; border:1px solid {ACCENT}; }}
 QCheckBox {{ color:{NAVY_3}; spacing:8px; }}
 QTableView {{ background:#fff; border:0; gridline-color:transparent; selection-background-color:{ACCENT_L}; selection-color:{NAVY}; outline:0; alternate-background-color:{GRAY_50}; }}
 QTableView::item {{ padding:0 8px; border-bottom:1px solid {GRAY_100}; }}
-QHeaderView::section {{ background:{NAVY}; border:0; padding:8px; color:#fff; font-size:11px; font-weight:800; }}
-QHeaderView::section:first {{ border-top-left-radius:10px; }}
-QHeaderView::section:last {{ border-top-right-radius:10px; }}
+QHeaderView::section {{ background:#fff; border:0; border-bottom:2px solid {GRAY_200}; padding:8px; color:{GRAY_500}; font-size:11px; font-weight:800; }}
 QScrollBar:vertical {{ background:transparent; width:12px; margin:2px; }}
 QScrollBar::handle:vertical {{ background:{GRAY_300}; border-radius:5px; min-height:30px; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height:0; width:0; }}
 QScrollBar:horizontal {{ height:0; }}
 QStatusBar {{ background:transparent; color:{GRAY_500}; }}
 QProgressBar#scan {{ background:{GRAY_200}; border:0; border-radius:4px; max-height:8px; }}
-QProgressBar#scan::chunk {{ background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 {NAVY},stop:1 {ACCENT}); border-radius:4px; }}
+QProgressBar#scan::chunk {{ background:{ACCENT}; border-radius:4px; }}
 QToolTip {{ background:{NAVY}; color:#fff; border:0; padding:5px 8px; }}
 QDialog#tk {{ background:transparent; }}
 QFrame#tkcard {{ background:{NAVY}; border-radius:20px; border:1px solid {NAVY_3}; }}
@@ -89,7 +87,7 @@ QDialog#tk QLineEdit:focus, QDialog#tk QComboBox:focus {{ border-color:{ACCENT_2
 QDialog#tk QComboBox::drop-down {{ border:0; width:28px; }}
 QDialog#tk QComboBox QAbstractItemView {{ background:{NAVY_2}; color:#fff; selection-background-color:{ACCENT}; border:1px solid {NAVY_3}; }}
 QDialog#tk QProgressBar {{ background:{NAVY_2}; border:0; border-radius:5px; }}
-QDialog#tk QProgressBar::chunk {{ background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 {ACCENT},stop:1 #34d399); border-radius:5px; }}
+QDialog#tk QProgressBar::chunk {{ background:{ACCENT_2}; border-radius:5px; }}
 QDialog#tk QPushButton#link {{ color:#6ee7b7; }}
 """
 
@@ -248,7 +246,7 @@ class Card(QFrame):
     def __init__(self, icon_name, title):
         super().__init__()
         self.setObjectName("card")
-        shadow(self, 26, 5, 38)
+        shadow(self, 18, 2, 16)
         self.lay = QVBoxLayout(self)
         self.lay.setContentsMargins(18, 16, 18, 18)
         self.lay.setSpacing(10)

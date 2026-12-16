@@ -726,14 +726,12 @@ class ConfermaAccesso(TkDialog):
         self.deleteLater()
 
     def closeEvent(self, e):
-        if not self.deciso:          # chiusa con Esc o Alt+F4 = rifiutata
-            self.deciso = True
-            self._timer.stop()
-            self.scelta.emit(False)
-        super().closeEvent(e)
+        e.accept()
+        self._decidi(False)          # chiusa con Alt+F4 = rifiutata
 
     def reject(self):
-        self.close()
+        # Esc = rifiutata. Mai self.close() qui: QDialog.closeEvent richiama reject() e la finestra resterebbe aperta
+        self._decidi(False)
 
 
 # ───────────────────────────────────────────── finestre di impostazione
@@ -1168,7 +1166,7 @@ class Principale(QMainWindow):
         self._primo_fatto = False
         self.setWindowTitle(APP_TITLE)
         self.setWindowIcon(QIcon(render_icon(128)))
-        self.setMinimumWidth(760)
+        self.setMinimumSize(760, 590)      # sotto, l'ID e la password verrebbero tagliati
         self._build()
         self.barra = Barra()
         self.barra.termina.connect(self._termina_controllo)
@@ -1222,7 +1220,7 @@ class Principale(QMainWindow):
         root.setContentsMargins(16, 14, 16, 12)
         root.setSpacing(14)
         header = QFrame(objectName="header")
-        shadow(header, 30, 8, 70)
+        shadow(header, 18, 2, 22)
         hl = QHBoxLayout(header)
         hl.setContentsMargins(18, 12, 18, 12)
         hl.setSpacing(8)
@@ -1260,6 +1258,7 @@ class Principale(QMainWindow):
         t.setWordWrap(True)
         c1.lay.addWidget(t)
         idbox = QFrame(objectName="idbox")
+        idbox.setMinimumHeight(82)
         il = QHBoxLayout(idbox)
         il.setContentsMargins(16, 10, 10, 10)
         colid = QVBoxLayout()
@@ -1272,6 +1271,7 @@ class Principale(QMainWindow):
         il.addWidget(mini_btn("copy", "Copia l'ID", lambda: copia(self.motore.id)))
         c1.lay.addWidget(idbox)
         pwbox = QFrame(objectName="pwbox")
+        pwbox.setMinimumHeight(66)
         pl = QHBoxLayout(pwbox)
         pl.setContentsMargins(16, 10, 10, 10)
         colpw = QVBoxLayout()
