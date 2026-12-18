@@ -27,6 +27,7 @@ subprocess.run([
     "--include-module=pynput.mouse._win32", "--include-module=pynput.keyboard._win32",
     "--include-module=sounddevice", "--noinclude-dlls=*portaudio64bit-asio.dll",  # la variante ASIO non serve
     "--include-package-data=certifi",
+    "--include-package-data=winrt:*.pywinrt",  # tabelle delle funzioni di Windows (avvio con il computer)
     "--include-data-files=assets/tk-desk.ico=assets/tk-desk.ico",
     "--windows-console-mode=disable", "--windows-icon-from-ico=assets/tk-desk.ico",
     "--company-name=TecnikGeek", "--product-name=tk-desk", "--file-description=tk-desk",
