@@ -323,6 +323,26 @@ def main():
         assert ("rotella", 0, -2) in r, r
     prova("mouse, tasti, Ctrl+C, lettere accentate e rotella arrivano al controllato", comandi)
 
+    def in_ordine():
+        """Testo scritto in fretta: ogni comando dura un tempo diverso, ma l'ordine resta quello."""
+        import random
+        vero, testo = esec.esegui, "Prova di scrittura veloce àèìòù 0123456789" * 3
+
+        def lento(d):
+            time.sleep(random.uniform(0, 0.01))
+            vero(d)
+        esec.esegui = lento
+        try:
+            da = len(esec.registro)
+            for c in testo:
+                ctrl.manda(stato["k"], {"t": "c", "c": c})
+            aspetta_che(lambda: len(esec.registro) >= da + len(testo), 20)
+            arrivato = "".join(x[1] for x in esec.registro[da:] if x[0] == "scrivi")
+            assert arrivato == testo, arrivato
+        finally:
+            del esec.esegui
+    prova("testo scritto in fretta: le lettere arrivano nell'ordine giusto", in_ordine)
+
     def secondo_schermo():
         k = stato["k"]
         ctrl.manda(k, {"t": "schermo", "i": 1})
