@@ -25,7 +25,7 @@ subprocess.run([
     "--enable-plugin=pyside6", "--include-package=tkdesk",
     "--include-package=aiortc", "--include-package=av", "--include-package=winrt",
     "--include-module=pynput.mouse._win32", "--include-module=pynput.keyboard._win32",
-    "--include-module=sounddevice", "--include-package-data=_sounddevice_data:*.dll",
+    "--include-module=sounddevice", "--noinclude-dlls=*portaudio64bit-asio.dll",  # la variante ASIO non serve
     "--include-package-data=certifi",
     "--include-data-files=assets/tk-desk.ico=assets/tk-desk.ico",
     "--windows-console-mode=disable", "--windows-icon-from-ico=assets/tk-desk.ico",
