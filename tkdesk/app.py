@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QPushButton, QScrollArea, QSizePolicy, QSystemTrayIcon, QTextEdit, QVBoxLayout, QWidget,
 )
 
-from tkdesk import APP_TITLE, URL_SORGENTE, VERSION, centralino as ce, pro, updater, util
+from tkdesk import APP_TITLE, URL_SORGENTE, VERSION, centralino as ce, lingua, pro, updater, util
 from tkdesk.comandi import da_evento_tasto
 from tkdesk.kit import (
     ACCENT, ACCENT_2, ACCENT_L, ANTITRUFFA, GRAY_200, GRAY_300, GRAY_400, GRAY_500, GREEN, NAVY, NAVY_2, NAVY_3, RED,
@@ -20,6 +20,7 @@ from tkdesk.kit import (
     righe_benvenuto, shadow, text_btn, tk_choice, tk_info, tk_warn,
 )
 from tkdesk.sessione import ATTESA_CONFERMA, Motore
+from tkdesk.store import da_store
 from tkdesk.tk_licenza_qt import dentro_lo_schermo, testata_compatta
 from tkdesk.unica import NON_RISPONDE, PRESA, CopiaUnica
 from tkdesk.util import (
@@ -870,7 +871,7 @@ class NonPresidiato(TkDialog):
             self.avvio.setChecked(avvio_automatico())
         except Exception:
             self.avvio.setEnabled(False)
-        if not is_installed():
+        if not is_installed() and not (IS_WIN and da_store()):
             self.avvio.setEnabled(False)
         self.body.addWidget(self.avvio)
         self.err = QLabel("", objectName="err")
@@ -1092,6 +1093,19 @@ class Impostazioni(TkDialog):
         self.stat.setStyleSheet("color:#e2e8f0;")
         c2.addWidget(self.stat)
         self.body.addWidget(card2)
+        card3 = QFrame(objectName="acard")
+        c3 = QVBoxLayout(card3)
+        c3.setContentsMargins(16, 12, 16, 12)
+        c3.addWidget(QLabel("LINGUA", objectName="atitle"))
+        self.lingua = QComboBox()
+        self.codici = ["auto"] + [c for c, _ in lingua.LINGUE]    # italiano sempre per ultimo
+        self.lingua.addItem("Automatica (lingua di Windows)" if IS_WIN else "Automatica (lingua del sistema)")
+        for _, nome in lingua.LINGUE:
+            self.lingua.addItem(nome)
+        attuale = lingua.scelta(win.settings)
+        self.lingua.setCurrentIndex(self.codici.index(attuale) if attuale in self.codici else 0)
+        c3.addWidget(self.lingua)
+        self.body.addWidget(card3)
         riga = QHBoxLayout()
         riga.addWidget(text_btn("key", "Accesso non presidiato", self._non_presidiato, "#fff", "ghost"))
         if IS_MAC:
@@ -1113,7 +1127,14 @@ class Impostazioni(TkDialog):
     def _salva(self):
         self.win.settings.setValue("nome_computer", self.nome.text().strip()[:60])
         self.win.settings.setValue("appunti", self.appunti.isChecked())
+        codice = self.codici[self.lingua.currentIndex()]
+        cambia = codice != lingua.scelta(self.win.settings)
+        if cambia:
+            lingua.scegli(codice, self.win.settings)
         self.accept()
+        if cambia:   # il messaggio nella lingua appena scelta, così lo capisce chi l'ha scelta
+            tk_info(self.win, APP_TITLE, lingua.in_lingua("La lingua cambia alla prossima apertura di tk-desk.",
+                                                          lingua.effettiva(codice)), "ok")
 
     def _non_presidiato(self):
         self.accept()
@@ -1210,8 +1231,9 @@ class Principale(QMainWindow):
                 lic.avvia()     # il segnale del giorno parte solo se l'utente ha detto sì
             except Exception:
                 pass
-        QTimer.singleShot(2500, lambda: self.check_updates(False))
-        QTimer.singleShot(1500, self.ensure_shortcut)
+        if not da_store():   # versione del Microsoft Store: aggiornamenti e icone li gestisce Windows
+            QTimer.singleShot(2500, lambda: self.check_updates(False))
+            QTimer.singleShot(1500, self.ensure_shortcut)
 
     # ---- costruzione
     def _build(self):
@@ -1245,7 +1267,7 @@ class Principale(QMainWindow):
         hl.addWidget(self.b_rubrica)
         hl.addWidget(self.b_imp)
         hl.addWidget(self.b_conf)
-        hl.addWidget(text_btn("info", "", self.act_about, tip="Informazioni e aggiornamenti"))
+        hl.addWidget(text_btn("info", "", self.act_about, tip="Informazioni" if da_store() else "Informazioni e aggiornamenti"))
         root.addWidget(header)
 
         riga = QHBoxLayout()
@@ -1797,8 +1819,8 @@ class Principale(QMainWindow):
             "conferma di chi sta al computer.", render_icon(136), "#059669",
             dati=[("Impostazioni e rubrica", util.data_dir(), "Password fissa e rubrica sono cifrate su questo computer.")],
             url_sorgente=URL_SORGENTE, cartella_licenze=util.cartella_licenze(),
-            su_aggiornamenti=lambda: self.check_updates(True),
-            su_icona_desktop=self._icona_desktop if util.IS_WIN else None, altrove=("C'è anche per Android e iPhone", "https://pietrodefilippis.it/app/"), parent=self)
+            su_aggiornamenti=None if da_store() else lambda: self.check_updates(True),
+            su_icona_desktop=self._icona_desktop if util.IS_WIN and not da_store() else None, altrove=("C'è anche per Android e iPhone", "https://pietrodefilippis.it/app/"), parent=self)
 
     def _icona_desktop(self):
         try:
@@ -1814,6 +1836,8 @@ class Principale(QMainWindow):
             self.update_btn.setText(f"Aggiorna a {version}")
 
     def check_updates(self, manual):
+        if da_store():   # gli aggiornamenti arrivano dal Microsoft Store
+            return
         if self.check_thread is not None and self.check_thread.isRunning():
             return
         if not manual and time.time() - float(self.settings.value("last_check", 0)) < updater.CHECK_INTERVAL:
@@ -2071,28 +2095,38 @@ def main():
     app.setStyleSheet(STYLE_DESK + stile_caselle_globale())
     import PySide6
     from PySide6.QtCore import QLibraryInfo, QTranslator
-    # traduzioni di Qt (menu dell'app sul Mac, finestre dei file, menu del testo): prima di creare le finestre
+    # traduzioni di Qt (menu dell'app sul Mac, finestre dei file, menu del testo) nella lingua del programma:
+    # prima di creare le finestre. L'inglese è già il loro.
+    from PySide6.QtCore import QLocale
+    qt = "qtbase_" + {"zh": "zh_CN"}.get(lingua.LINGUA, lingua.LINGUA)
+    QLocale.setDefault(QLocale(qt[7:]))
     tr = QTranslator(app)
     app.traduzione_qt = ""
-    cartelle = [os.path.join(os.path.dirname(PySide6.__file__), "translations"),
+    cartelle = [os.path.join(util.APP_ROOT, "assets"),    # programma compilato per lo Store
+                os.path.join(os.path.dirname(PySide6.__file__), "translations"),
                 os.path.join(os.path.dirname(PySide6.__file__), "Qt", "translations"),
                 QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)]
     if getattr(sys, "_MEIPASS", ""):
         cartelle += [os.path.join(sys._MEIPASS, "PySide6", "Qt", "translations"),
                      os.path.join(sys._MEIPASS, "PySide6", "translations")]
     for folder in cartelle:
-        if tr.load("qtbase_it", folder):
+        if lingua.LINGUA != "en" and tr.load(qt, folder):
             app.installTranslator(tr)
             app.traduzione_qt = folder
             break
     if IS_WIN:
-        app.setFont(QFont("Segoe UI", 10))
+        carattere = QFont("Segoe UI", 10)
+        if lingua.LINGUA == "zh":   # cinese semplificato: senza, Windows può scegliere un carattere giapponese
+            carattere.setFamilies(["Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei"])
+        app.setFont(carattere)
     settings = Settings()
     if selftest:
         _selftest(app, settings, selftest)
         return
+    # Microsoft Store: all'accesso lo apre Windows (avvio con il computer) senza argomenti
+    sottofondo = "--in-sottofondo" in argv or util.avviato_da_windows()
     copia = CopiaUnica(util.data_dir())
-    esito = copia.prendi(mostra="--in-sottofondo" not in argv)
+    esito = copia.prendi(mostra=not sottofondo)
     if esito != PRESA:
         if esito == NON_RISPONDE:
             tk_warn(None, APP_TITLE, "tk-desk è già aperto ma non risponde. Riavvia il computer e riprova.")
@@ -2107,7 +2141,7 @@ def main():
     lic = app.licenza
     # chi ha già visto il benvenuto di una versione di prima ha già acconsentito al centralino
     gia_visto = bool(settings.value("welcome_ok", False)) or bool(lic is not None and lic.ricordo("benvenuto_agpl"))
-    if "--in-sottofondo" in argv and win.tray is not None:
+    if sottofondo and win.tray is not None:
         # parte vicino all'orologio, pronto per l'accesso non presidiato; il benvenuto nuovo arriva quando si apre
         if gia_visto:
             win.avvia_rete()

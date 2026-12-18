@@ -704,7 +704,24 @@ class Motore:
     async def _manda_cursore(self, sess):
         """La cattura dello schermo non contiene il puntatore: se ne manda la posizione 25 volte al secondo."""
         ultimo = None
+        bloccati, quando = "", 0.0
         while not sess.chiusa:
+            if util.IS_WIN and time.monotonic() - quando > 2:
+                # Microsoft Store: senza privilegi le finestre da amministratore e il desktop protetto non si
+                # controllano; chi controlla lo legge nella sua barra in basso
+                quando = time.monotonic()
+                try:
+                    ora = await self._in_thread(util.comandi_bloccati)
+                except Exception:
+                    ora = bloccati
+                if ora != bloccati:
+                    bloccati = ora
+                    self._manda(sess, {"t": "avviso", "s": {
+                        "elevata": T("Sull'altro computer c'è in primo piano una finestra aperta come amministratore: "
+                                     "da questa versione di tk-desk non si può controllare."),
+                        "protetto": T("Sull'altro computer Windows chiede una conferma (Controllo dell'account "
+                                      "utente) o è bloccato: deve rispondere chi è davanti."),
+                    }.get(ora, "")})
             try:
                 pos = await self._in_thread(sess.sorgente.cursore)
             except Exception:

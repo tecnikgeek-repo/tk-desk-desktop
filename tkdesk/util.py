@@ -5,6 +5,7 @@ import sys
 
 from tkdesk import APP_TITLE, VERSION
 from tkdesk import tk_linux  # libreria comune dei software TK (su Windows e Mac non fa niente)
+from tkdesk.store import da_store
 
 APP_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 IS_MAC = sys.platform == "darwin"
@@ -49,6 +50,11 @@ def data_dir():
     Linux: ~/.local/share/tk-desk. Gli aggiornamenti non la toccano. TKDESK_DATA la sostituisce (test)."""
     if os.environ.get("TKDESK_DATA"):
         path = os.environ["TKDESK_DATA"]
+    elif IS_WIN and da_store():
+        # Microsoft Store: la cartella del programma non si può scrivere. In %LOCALAPPDATA% Windows tiene i dati
+        # in una cartella privata del pacchetto, che si toglie con la disinstallazione.
+        path = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), APP_TITLE)
+        _dati_dal_sito(path)
     elif IS_MAC:
         path = os.path.join(os.path.expanduser("~"), "Library", "Application Support", APP_TITLE)
     elif IS_LINUX:
@@ -60,6 +66,33 @@ def data_dir():
         path = os.path.join(os.path.expanduser("~"), "Documents", APP_TITLE)
         os.makedirs(path, exist_ok=True)
     return path
+
+
+# dove installa tk-desk lo ZIP «Installa» scaricato dal sito (vedi tk_installa.py): %LOCALAPPDATA%\\Programs\\tk-desk\\Dati
+DATI_SITO = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "Programs", APP_TITLE, "Dati")
+_NON_COPIARE = {"aperto.lock", "mostra.richiesta", "in-arrivo", "crash.log", "diagnosi.log", "update-test.log"}
+
+
+def _dati_dal_sito(path):
+    """Prima apertura della versione dello Store: impostazioni, rubrica e password fissa della versione installata dal
+    sito (cifrate con l'utente di Windows, restano leggibili). Si copiano una volta sola: la versione del sito resta
+    com'è e si può disinstallare quando si vuole."""
+    try:
+        if os.path.isfile(os.path.join(path, "impostazioni.json")) or \
+                not os.path.isfile(os.path.join(DATI_SITO, "impostazioni.json")):
+            return
+        import shutil
+        os.makedirs(path, exist_ok=True)
+        for nome in os.listdir(DATI_SITO):
+            da = os.path.join(DATI_SITO, nome)
+            if nome in _NON_COPIARE or nome.endswith(".part"):
+                continue
+            if os.path.isdir(da):
+                shutil.copytree(da, os.path.join(path, nome), dirs_exist_ok=True)
+            else:
+                shutil.copy2(da, os.path.join(path, nome))
+    except OSError as exc:
+        print("tk-desk: dati della versione del sito non copiati:", exc)
 
 
 def log_dir():
@@ -96,7 +129,7 @@ def open_path(path):
 def human_size(n):
     for unit in ("B", "KB", "MB", "GB"):
         if n < 1024 or unit == "GB":
-            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+            return f"{n:.0f} {unit}" if unit == "B" else decimale(f"{n:.1f}") + f" {unit}"
         n /= 1024
 
 
@@ -386,6 +419,8 @@ def avvio_automatico(acceso=None):
     Linux: ~/.config/autostart/tk-desk.desktop che avvia il file AppImage."""
     if IS_LINUX:
         return _avvio_linux(acceso)
+    if IS_WIN and da_store():
+        return _avvio_store(acceso)
     if IS_WIN:
         cartella = os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Start Menu", "Programs", "Startup")
         lnk = os.path.join(cartella, f"{APP_TITLE}.lnk")
@@ -418,6 +453,96 @@ def avvio_automatico(acceso=None):
             os.remove(plist)
         return acceso
     raise RuntimeError("non disponibile su questo sistema")
+
+
+# Microsoft Store: l'avvio con Windows è dichiarato nel pacchetto (windows.startupTask, spento finché non lo accendi)
+ID_AVVIO_STORE = "TkDeskAvvio"
+APP_AVVIO_WINDOWS = "ms-settings:startupapps"
+
+
+def _attendi(operazione):
+    import asyncio
+
+    async def aspetta():
+        return await operazione
+    return asyncio.run(aspetta())
+
+
+def _avvio_store(acceso):
+    """Acceso/spento con StartupTask (WinRT). Se l'hai spento dalle Impostazioni di Windows, si riaccende solo lì."""
+    from winrt.windows.applicationmodel import StartupTask, StartupTaskState
+    compito = _attendi(StartupTask.get_async(ID_AVVIO_STORE))
+    attivo = compito.state in (StartupTaskState.ENABLED, StartupTaskState.ENABLED_BY_POLICY)
+    if acceso is None or bool(acceso) == attivo:
+        return attivo
+    if acceso:
+        stato = _attendi(compito.request_enable_async())
+        if stato not in (StartupTaskState.ENABLED, StartupTaskState.ENABLED_BY_POLICY):
+            raise RuntimeError(T("l'avvio con il computer è spento nelle Impostazioni di Windows (App → Avvio): "
+                                 "riaccendilo da lì"))
+        return True
+    compito.disable()
+    return False
+
+
+def avviato_da_windows():
+    """Microsoft Store: True se tk-desk l'ha aperto Windows all'accesso (avvio con il computer), cioè va in sottofondo."""
+    if not (IS_WIN and da_store()):
+        return False
+    try:
+        import winrt.windows.applicationmodel.activation as attivazione
+        from winrt.windows.applicationmodel import AppInstance
+        args = AppInstance.get_activated_event_args()
+        return args is not None and args.kind == attivazione.ActivationKind.STARTUP_TASK
+    except Exception as exc:   # noqa: BLE001
+        print("tk-desk: tipo di avvio non letto:", exc)
+        return False
+
+
+def comandi_bloccati():
+    """Microsoft Store, computer controllato: «elevata» se in primo piano c'è una finestra aperta come amministratore,
+    «protetto» se Windows mostra il desktop protetto (Controllo dell'account utente, Ctrl+Alt+Canc, blocco).
+    La versione dello Store gira senza privilegi: lì mouse e tastiera dell'altro non arrivano. "" se va tutto bene."""
+    if not (IS_WIN and da_store()):
+        return ""
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.WinDLL("user32", use_last_error=True)
+    k = ctypes.windll.kernel32
+    a = ctypes.WinDLL("advapi32", use_last_error=True)
+    try:
+        u.OpenInputDesktop.restype = wintypes.HANDLE
+        desk = u.OpenInputDesktop(0, False, 0x0001)
+        if not desk:
+            return "protetto" if ctypes.get_last_error() == 5 else ""   # 5 = accesso negato: desktop di Winlogon
+        u.CloseDesktop(wintypes.HANDLE(desk))
+        u.GetForegroundWindow.restype = wintypes.HWND
+        hwnd = u.GetForegroundWindow()
+        if not hwnd:
+            return ""
+        pid = wintypes.DWORD()
+        u.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if not pid.value or pid.value == os.getpid():
+            return ""
+        k.OpenProcess.restype = wintypes.HANDLE
+        proc = k.OpenProcess(0x1000, False, pid.value)      # PROCESS_QUERY_LIMITED_INFORMATION
+        if not proc:
+            return ""
+        try:
+            tok = wintypes.HANDLE()
+            if not a.OpenProcessToken(wintypes.HANDLE(proc), 0x0008, ctypes.byref(tok)):   # TOKEN_QUERY
+                return "elevata" if ctypes.get_last_error() == 5 else ""
+            try:
+                elevata, n = wintypes.DWORD(), wintypes.DWORD()
+                if a.GetTokenInformation(tok, 20, ctypes.byref(elevata), 4, ctypes.byref(n)) and elevata.value:
+                    return "elevata"   # TokenElevation
+            finally:
+                k.CloseHandle(tok)
+        finally:
+            k.CloseHandle(wintypes.HANDLE(proc))
+    except Exception:   # noqa: BLE001
+        return ""
+    return ""
 
 
 def _avvio_linux(acceso):
@@ -599,3 +724,4 @@ class Veglia:
         self._dbus = None
 
 
+from tkdesk.lingua import T, decimale  # noqa: E402  (in fondo: lingua legge le impostazioni da qui)

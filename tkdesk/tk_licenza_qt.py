@@ -25,13 +25,15 @@ FUNZIONI_FREE: frasi brevi di cosa resta gratis (facoltativo).
 Finestra per chi non ha il Pro: testata colorata, griglia «Cosa ottieni», riga «Resta gratis»,
 tre passi in fila: 1) donazione libera 2) «Ho donato: mandami la chiave» 3) incolla la chiave e attiva.
 """
+import logging
 import threading
 import time
 
-from PySide6.QtCore import QEvent, QObject, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QGuiApplication
 from PySide6.QtWidgets import (QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
                                QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
+from tkdesk.lingua import T
 
 NAVY = "#0f172a"
 NAVY_2 = "#1e293b"
@@ -60,7 +62,8 @@ def _in_sottofondo(funzione, al_termine):
         try:
             ok, msg = funzione()
         except Exception as e:  # mai bloccare il programma per la licenza
-            ok, msg = False, f"Errore: {e}"
+            logging.getLogger("tk").warning("licenza: %r", e)
+            ok, msg = False, T("Operazione non riuscita: controlla la connessione e riprova.")
         ponte.fatto.emit(al_termine, ok, msg)
 
     threading.Thread(target=lavoro, daemon=True).start()
@@ -406,7 +409,7 @@ class ProDialog(QDialog):
             # riquadro della licenza come nei plugin TK: titolo + «Attiva», chiave nascosta con Mostra, Disattiva
             card, v = self._box("tkCard", True, (18, 16, 18, 18), 12)
             testa = QHBoxLayout()
-            testa.addWidget(self._testo("Licenza", "tkPassoTitolo", False))
+            testa.addWidget(self._testo(T("Licenza"), "tkPassoTitolo", False))
             testa.addWidget(self._testo("ATTIVA", "tkPillOk", False))
             testa.addStretch(1)
             piano = (info.get("piano") or "pro").upper()
@@ -446,7 +449,7 @@ class ProDialog(QDialog):
             self.lay.addWidget(card)
             piede = QHBoxLayout()
             piede.addStretch(1)
-            chiudi = self._pulsante("Chiudi")
+            chiudi = self._pulsante(T("Chiudi"))
             chiudi.clicked.connect(self.accept)
             piede.addWidget(chiudi)
             self.lay.addLayout(piede)
@@ -516,7 +519,7 @@ class ProDialog(QDialog):
             cod = self._testo(codice, "tkCodice", False)
             cod.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             riga.addWidget(cod, 1)
-            copia = self._pulsante("Copia")
+            copia = self._pulsante(T("Copia"))
             copia.setMinimumHeight(36)
 
             def _copia():
@@ -564,7 +567,7 @@ class ProDialog(QDialog):
         piede = QHBoxLayout()
         piede.addWidget(self._testo("Hai già una chiave o un codice Pro? Vai direttamente al passo 3.", "tkVoceTesto", False))
         piede.addStretch(1)
-        chiudi = self._pulsante("Chiudi")
+        chiudi = self._pulsante(T("Chiudi"))
         chiudi.clicked.connect(self.accept)
         piede.addWidget(chiudi)
         self.lay.addLayout(piede)
@@ -609,25 +612,85 @@ class ProDialog(QDialog):
         self._ponti.append(_in_sottofondo(lambda: (self.lic.disattiva(), (True, ""))[1], lambda ok, msg: self._disegna()))
 
 
+def _cornice(win):
+    """Spazio di barra del titolo e bordi. Prima di show() Qt non lo conosce: si usa una stima prudente."""
+    fg, g = win.frameGeometry(), win.geometry()
+    cx, cy = fg.width() - g.width(), fg.height() - g.height()
+    if cy <= 0:
+        cx, cy = 16, 40
+    return cx, cy
+
+
 def dentro_lo_schermo(win, larghezza=None, altezza=None):
     """Misura e posizione della finestra principale sempre dentro lo schermo (MacBook e portatili piccoli).
     Da chiamare al posto di resize() e dopo restoreGeometry(): una misura salvata su uno schermo più grande
-    non deve far uscire la finestra (bordi irraggiungibili, pulsanti tagliati)."""
+    non deve far uscire la finestra (bordi irraggiungibili, pulsanti tagliati). Conta anche la barra del titolo,
+    compatta la testata PRIMA di ridimensionare (altrimenti Qt si ferma al minimo della testata col testo intero)
+    e ricontrolla tutto appena la finestra compare (schermi piccoli con ridimensionamento di Windows al 125-150%)."""
     from PySide6.QtCore import QRect
     schermo = win.screen() or QGuiApplication.primaryScreen()
     geo = schermo.availableGeometry()
-    w = min(larghezza or win.width(), int(geo.width() * 0.94))
-    h = min(altezza or win.height(), int(geo.height() * 0.92))
+    cx, cy = _cornice(win)
+    w = min(larghezza or win.width(), int(geo.width() * 0.94), geo.width() - cx)
+    h = min(altezza or win.height(), int(geo.height() * 0.92), geo.height() - cy)
+    tc = getattr(win, "_tk_testata_compatta", None)
+    if tc is not None:
+        tc.aggiorna(w)
     win.resize(max(w, win.minimumWidth()), max(h, win.minimumHeight()))
-    if not geo.contains(QRect(win.pos(), win.size())):
-        win.move(geo.left() + max(0, (geo.width() - win.width()) // 2),
-                 geo.top() + max(0, (geo.height() - win.height()) // 2))
+    if not geo.contains(QRect(win.pos(), win.size() + QSize(cx, cy))):
+        win.move(geo.left() + max(0, (geo.width() - win.width() - cx) // 2),
+                 geo.top() + max(0, (geo.height() - win.height() - cy) // 2))
+    if getattr(win, "_tk_rientro", None) is None:
+        win._tk_rientro = _Rientro(win)
+
+
+def rientra_nello_schermo(win):
+    """Finestra già visibile: se la cornice esce dallo schermo la stringe e la sposta dentro;
+    se non ci sta nemmeno al minimo la ingrandisce (Windows la adatta allo spazio libero)."""
+    if win.isMaximized() or win.isFullScreen() or not win.isVisible():
+        return
+    schermo = win.screen() or QGuiApplication.primaryScreen()
+    geo = schermo.availableGeometry()
+    if geo.contains(win.frameGeometry()):
+        return
+    cx, cy = _cornice(win)
+    w = min(win.width(), geo.width() - cx)
+    h = min(win.height(), geo.height() - cy)
+    tc = getattr(win, "_tk_testata_compatta", None)
+    if tc is not None:
+        tc.aggiorna(w)
+    win.resize(w, h)
+    fg = win.frameGeometry()
+    x = max(geo.left(), min(fg.x(), geo.right() + 1 - fg.width()))
+    y = max(geo.top(), min(fg.y(), geo.bottom() + 1 - fg.height()))
+    win.move(x, y)
+    fg = win.frameGeometry()
+    if fg.width() > geo.width() or fg.height() > geo.height():
+        win.showMaximized()
+
+
+class _Rientro(QObject):
+    """Ricontrolla la finestra quando compare e quando passa su un altro schermo."""
+    def __init__(self, win):
+        super().__init__(win)
+        self.win, self._collegato = win, False
+        win.installEventFilter(self)
+
+    def eventFilter(self, obj, ev):
+        if obj is self.win and ev.type() == QEvent.Type.Show:
+            QTimer.singleShot(0, lambda: rientra_nello_schermo(self.win))
+            if not self._collegato and self.win.windowHandle() is not None:
+                self._collegato = True
+                self.win.windowHandle().screenChanged.connect(
+                    lambda _s: QTimer.singleShot(0, lambda: rientra_nello_schermo(self.win)))
+        return False
 
 
 class _TestataCompatta(QObject):
-    def __init__(self, win, voci, soglia):
+    def __init__(self, win, voci, soglia, nascondi=(), soglia_minima=0):
         super().__init__(win)
         self.win, self.soglia, self.compatta = win, soglia, None
+        self.nascondi, self.soglia_minima, self.minima = list(nascondi), soglia_minima, None
         self.voci = [(b, b.text(), corto) for b, corto in voci]
         for b, pieno, _ in self.voci:
             if not b.toolTip():
@@ -637,12 +700,17 @@ class _TestataCompatta(QObject):
         self.aggiorna(min(win.width(), int(geo.width() * 0.94)))
 
     def aggiorna(self, larghezza=None):
-        c = (larghezza or self.win.width()) < self.soglia
-        if c == self.compatta:
-            return
-        self.compatta = c
-        for b, pieno, corto in self.voci:
-            b.setText(corto if c else pieno)
+        larghezza = larghezza or self.win.width()
+        c = larghezza < self.soglia
+        if c != self.compatta:
+            self.compatta = c
+            for b, pieno, corto in self.voci:
+                b.setText(corto if c else pieno)
+        m = bool(self.nascondi) and larghezza < self.soglia_minima
+        if m != self.minima:
+            self.minima = m
+            for wd in self.nascondi:
+                wd.setVisible(not m)
 
     def eventFilter(self, obj, ev):
         if obj is self.win and ev.type() == QEvent.Type.Resize:
@@ -650,12 +718,14 @@ class _TestataCompatta(QObject):
         return False
 
 
-def testata_compatta(win, voci, soglia):
+def testata_compatta(win, voci, soglia, nascondi=(), soglia_minima=0):
     """Sotto `soglia` px di larghezza i pulsanti della testata perdono il testo (resta l'icona, il testo va nel
     suggerimento): così la finestra si stringe anche su un MacBook. `voci` = [(pulsante, testo corto)], di solito
     «» per i pulsanti con l'icona. `soglia` va scelta più larga del minimo della finestra col testo intero.
+    Sotto `soglia_minima` (schermi piccoli o ridimensionati al 125-150%) si nascondono anche i widget di
+    `nascondi` (nome del programma, pulsanti doppi): la finestra deve sempre poter stare nello schermo.
     Da chiamare dopo aver costruito la testata e prima di dentro_lo_schermo()."""
-    win._tk_testata_compatta = _TestataCompatta(win, voci, soglia)
+    win._tk_testata_compatta = _TestataCompatta(win, voci, soglia, nascondi, soglia_minima)
     return win._tk_testata_compatta
 
 
@@ -667,7 +737,7 @@ def ha_donato(lic) -> bool:
         return False
 
 
-def pulsante_caffe(lic, testo="Offrimi un caffè", nome_oggetto=""):
+def pulsante_caffe(lic, testo=T("Offrimi un caffè"), nome_oggetto=""):
     """Pulsante ambra «Offrimi un caffè» (come la card dei plugin TK), sempre visibile nelle Impostazioni.
     `nome_oggetto` = lo stesso objectName dei pulsanti vicini (es. "ghost", "tkChiaro"): così prende
     altezza, margini e arrotondamento del programma e cambia solo i colori.
@@ -679,7 +749,7 @@ def pulsante_caffe(lic, testo="Offrimi un caffè", nome_oggetto=""):
     except Exception:
         url = "https://pietrodefilippis.it/donazione/"
     b = _pulsante_colorato(testo, nome_oggetto, CAFFE, CAFFE_CHIARO, "#1f2937")
-    b.setToolTip("Un contributo libero per lo sviluppo, quando vuoi")
+    b.setToolTip(T("Un contributo libero per lo sviluppo, quando vuoi"))
     b.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(url)))
     return b
 
@@ -749,10 +819,10 @@ class CaffeDialog(_Centrata, QDialog):
         testa.addWidget(ic, 0, Qt.AlignmentFlag.AlignTop)
         col = QVBoxLayout()
         col.setSpacing(4)
-        tit = QLabel(f"Ti piace {nome_app}?")
+        tit = QLabel(T("Ti piace {0}?", nome_app))
         tit.setObjectName("tkTit")
         col.addWidget(tit)
-        t = QLabel(f"{nome_app} è gratis. Se ti è utile, offrimi un caffè: mi aiuta a migliorarlo e a crearne altri.")
+        t = QLabel(T("{0} è gratis. Se ti è utile, offrimi un caffè: mi aiuta a migliorarlo e a crearne altri.", nome_app))
         t.setObjectName("tkTesto")
         t.setWordWrap(True)
         col.addWidget(t)
@@ -760,13 +830,13 @@ class CaffeDialog(_Centrata, QDialog):
         lay.addLayout(testa)
         riga = QHBoxLayout()
         riga.setSpacing(8)
-        mai = QPushButton("Non mostrarlo più")
+        mai = QPushButton(T("Non mostrarlo più"))
         mai.setObjectName("tkLink")
         mai.setCursor(Qt.CursorShape.PointingHandCursor)
         mai.clicked.connect(self._mai)
         riga.addWidget(mai)
         riga.addStretch(1)
-        dopo = QPushButton("Più tardi")
+        dopo = QPushButton(T("Più tardi"))
         dopo.setObjectName("tkChiaro")
         dopo.setCursor(Qt.CursorShape.PointingHandCursor)
         dopo.clicked.connect(self.reject)
@@ -845,16 +915,16 @@ PRIVACY = "https://pietrodefilippis.it/privacy-policy/"
 AGPL = "https://www.gnu.org/licenses/agpl-3.0.html"
 AUTORE = "Pietro De Filippis (TecnikGeek)"
 
-TESTO_STATISTICHE = ("Aiutami a contare le installazioni: una volta al giorno il programma invia il suo nome, "
+TESTO_STATISTICHE = (T("Aiutami a contare le installazioni: una volta al giorno il programma invia il suo nome, "
                      "la versione e il sistema operativo, con un codice casuale. Niente file, nomi, email o "
-                     "contenuti. Puoi cambiare idea quando vuoi, nelle Impostazioni o in Informazioni.")
+                     "contenuti. Puoi cambiare idea quando vuoi, nelle Impostazioni o in Informazioni."))
 
 
 def _link(testo, url):
     return f'<a href="{url}" style="color:#93c5fd;">{testo}</a>'
 
 
-def casella_statistiche(lic, testo="Invia statistiche anonime di utilizzo"):
+def casella_statistiche(lic, testo=T("Invia statistiche anonime di utilizzo")):
     """Casella per le Impostazioni: accende o spegne il segnale giornaliero (consenso dell'utente)."""
     from PySide6.QtWidgets import QCheckBox
     c = QCheckBox(testo)
@@ -876,8 +946,7 @@ class BenvenutoDialog(_Centrata, QDialog):
         from PySide6.QtWidgets import QCheckBox
         self.lic = lic
         self.setWindowTitle(nome_app)
-        self.setMinimumWidth(500)
-        self.setMaximumWidth(560)
+        self.setFixedWidth(540)
         self.setStyleSheet(
             f"QDialog {{ background: {NAVY}; }} QLabel {{ color: #ffffff; background: transparent; }}"
             "#tkTit { font-size: 19px; font-weight: 800; }"
@@ -900,20 +969,18 @@ class BenvenutoDialog(_Centrata, QDialog):
             pm.setDevicePixelRatio(dpr)
             ic.setPixmap(pm)
             testa.addWidget(ic, 0, Qt.AlignmentFlag.AlignTop)
-        tit = QLabel(f"Benvenuto in {nome_app}")
+        tit = QLabel(T("Benvenuto in {0}", nome_app))
         tit.setObjectName("tkTit")
         testa.addWidget(tit, 1)
         lay.addLayout(testa)
 
         righe = [
-            f"{nome_app} è <b>software libero e gratuito</b>, con tutte le funzioni, sotto licenza "
-            f"{_link('GNU AGPL-3.0', AGPL)}: puoi usarlo, studiarlo, modificarlo e condividerlo "
-            f"({_link('codice sorgente', url_sorgente)}).",
-            "È fornito <b>così com'è, senza alcuna garanzia</b> (licenza, sezioni 15 e 16): tieni una copia dei "
-            "tuoi file importanti.",
+            T("{0} è <b>software libero e gratuito</b>, con tutte le funzioni, sotto licenza {1}: puoi "
+              "usarlo, studiarlo, modificarlo e condividerlo ({2}).", nome_app, _link('GNU AGPL-3.0', AGPL), _link(T('codice sorgente'), url_sorgente)),
+            T("È fornito <b>così com'è, senza alcuna garanzia</b> (licenza, sezioni 15 e 16): tieni una copia dei "
+            "tuoi file importanti."),
         ] + list(righe_extra) + [
-            "I tuoi file e i tuoi dati restano su questo computer. "
-            f"{_link('Privacy', PRIVACY)} · {_link('Termini', TERMINI)}",
+            T("I tuoi file e i tuoi dati restano su questo computer. {0} · {1}", _link(T('Privacy'), PRIVACY), _link(T('Termini'), TERMINI)),
         ]
         # i testi scorrono se lo schermo è basso (es. 1366×768 con la barra, righe in più del programma)
         corpo = QWidget()
@@ -936,17 +1003,20 @@ class BenvenutoDialog(_Centrata, QDialog):
         scorri.setStyleSheet("QScrollArea { background: transparent; } QScrollArea > QWidget > QWidget { background: transparent; }")
         schermo = QGuiApplication.primaryScreen()
         alto = schermo.availableGeometry().height() if schermo is not None else 800
-        scorri.setMaximumHeight(max(160, alto - 330))   # resta posto per titolo, casella e «Inizia»
-        corpo.adjustSize()
-        scorri.setMinimumHeight(min(corpo.sizeHint().height() + 4, max(160, alto - 330)))
         lay.addWidget(scorri, 1)
+        for t in corpo.findChildren(QLabel):
+            t.ensurePolished()
+        # altezza giusta alla larghezza vera della finestra: i testi cambiano lunghezza con la lingua
+        serve = cl.heightForWidth(540 - 24 * 2) + 4
+        scorri.setMinimumHeight(min(serve, max(160, alto - 330)))
+        scorri.setMaximumHeight(serve)
 
         box = QFrame()
         box.setObjectName("tkBox")
         bl = QVBoxLayout(box)
         bl.setContentsMargins(14, 12, 14, 12)
         bl.setSpacing(6)
-        self.casella = QCheckBox("Invia statistiche anonime di utilizzo")
+        self.casella = QCheckBox(T("Invia statistiche anonime di utilizzo"))
         self.casella.setChecked(False)
         bl.addWidget(self.casella)
         sp = QLabel(TESTO_STATISTICHE)
@@ -957,7 +1027,7 @@ class BenvenutoDialog(_Centrata, QDialog):
 
         riga = QHBoxLayout()
         riga.addStretch(1)
-        ok = QPushButton("Inizia")
+        ok = QPushButton(T("Inizia"))
         ok.setObjectName("tkPrimo")
         ok.setCursor(Qt.CursorShape.PointingHandCursor)
         ok.setDefault(True)
@@ -1010,7 +1080,7 @@ class InformazioniDialog(_Centrata, QDialog):
         self.lic = lic
         self._dopo = None
         self._drag = None
-        self.setWindowTitle(f"Informazioni — {nome_app}")
+        self.setWindowTitle(T("Informazioni — {0}", nome_app))
         self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setModal(True)
@@ -1068,7 +1138,7 @@ class InformazioniDialog(_Centrata, QDialog):
         self._scorri.setWidget(self._corpo)
         cl.addWidget(self._scorri)
 
-        kicker = QLabel("INFORMAZIONI")
+        kicker = QLabel(T("INFORMAZIONI"))
         kicker.setObjectName("tkInfoKicker")
         lay.addWidget(kicker)
         testa = QHBoxLayout()
@@ -1095,9 +1165,9 @@ class InformazioniDialog(_Centrata, QDialog):
         testa.addLayout(col, 1)
         lay.addLayout(testa)
 
-        schede = [("Versione", f"{versione} · tutte le funzioni, gratis", ""),
-                  ("Licenza", "Software libero · GNU AGPL-3.0", "Fornito così com'è, senza alcuna garanzia."),
-                  ("Sviluppatore", f"TecnikGeek · {_link('pietrodefilippis.it', 'https://pietrodefilippis.it')}", "")]
+        schede = [(T("Versione"), T("{0} · tutte le funzioni, gratis", versione), ""),
+                  (T("Licenza"), T("Software libero · GNU AGPL-3.0"), T("Fornito così com'è, senza alcuna garanzia.")),
+                  (T("Sviluppatore"), f"TecnikGeek · {_link('pietrodefilippis.it', 'https://pietrodefilippis.it')}", "")]
         schede += [(t, v, nota) for t, v, *resto in dati for nota in [resto[0] if resto else ""]]
         for titolo, valore, nota in schede:
             lay.addWidget(self._scheda(titolo, valore, nota))
@@ -1108,11 +1178,11 @@ class InformazioniDialog(_Centrata, QDialog):
         pl = QVBoxLayout(priv)
         pl.setContentsMargins(16, 12, 16, 14)
         pl.setSpacing(6)
-        t = QLabel("PRIVACY")
+        t = QLabel(T("PRIVACY"))
         t.setObjectName("tkInfoTitolo")
         pl.addWidget(t)
-        tutte = [(casella_statistiche(lic), "Una volta al giorno: nome, versione e sistema, con un codice casuale. "
-                                            "Niente file né contenuti.")] + list(caselle)
+        tutte = [(casella_statistiche(lic), T("Una volta al giorno: nome, versione e sistema, con un codice casuale. "
+                                            "Niente file né contenuti."))] + list(caselle)
         for casella, spiega in tutte:
             casella.setToolTip("")
             casella.setStyleSheet("")          # prende lo stile della finestra (uguale ovunque)
@@ -1130,12 +1200,12 @@ class InformazioniDialog(_Centrata, QDialog):
             b.clicked.connect(lambda _=False, b=b, fn=fn: self._extra(b, fn))
             lay.addWidget(b)
         if su_aggiornamenti is not None:
-            agg = self._pulsante("Controlla aggiornamenti", "tkInfoAccento")
+            agg = self._pulsante(T("Controlla aggiornamenti"), "tkInfoAccento")
             agg.clicked.connect(lambda: self._chiudi_e(su_aggiornamenti))
             lay.addWidget(agg)
         riga = QHBoxLayout()
         riga.setSpacing(8)
-        lic_b = self._pulsante("Licenze e codice sorgente", "tkInfoChiaro")
+        lic_b = self._pulsante(T("Licenze e codice sorgente"), "tkInfoChiaro")
         lic_b.clicked.connect(lambda: LicenzeDialog(nome_app, versione, url_sorgente, cartella_licenze, self).exec())
         riga.addWidget(lic_b, 1)
         caffe = pulsante_caffe(lic, nome_oggetto="tkInfoChiaro")
@@ -1151,16 +1221,16 @@ class InformazioniDialog(_Centrata, QDialog):
         riga2 = QHBoxLayout()
         riga2.setSpacing(8)
         if su_icona_desktop is not None:
-            ico = self._pulsante("Icona sul Desktop", "tkInfoChiaro")
+            ico = self._pulsante(T("Icona sul Desktop"), "tkInfoChiaro")
             ico.clicked.connect(su_icona_desktop)
             riga2.addWidget(ico, 1)
-        chiudi = self._pulsante("Chiudi", "tkInfoChiaro")
+        chiudi = self._pulsante(T("Chiudi"), "tkInfoChiaro")
         chiudi.clicked.connect(self.accept)
         riga2.addWidget(chiudi, 1)
         lay.addLayout(riga2)
-        link = QLabel(f"<a href='{TERMINI}' style='color:{chiaro};text-decoration:none;'>Termini</a> &nbsp;·&nbsp; "
-                      f"<a href='{PRIVACY}' style='color:{chiaro};text-decoration:none;'>Privacy</a> &nbsp;·&nbsp; "
-                      f"<a href='{CONTATTI}' style='color:{chiaro};text-decoration:none;'>Contatti</a>")
+        link = QLabel(f"<a href='{TERMINI}' style='color:{chiaro};text-decoration:none;'>{T("Termini")}</a> &nbsp;·&nbsp; "
+                      f"<a href='{PRIVACY}' style='color:{chiaro};text-decoration:none;'>{T("Privacy")}</a> &nbsp;·&nbsp; "
+                      f"<a href='{CONTATTI}' style='color:{chiaro};text-decoration:none;'>{T("Contatti")}</a>")
         link.setObjectName("tkInfoLink")
         link.setTextFormat(Qt.TextFormat.RichText)
         link.setOpenExternalLinks(True)
@@ -1247,7 +1317,7 @@ class LicenzeDialog(_Centrata, QDialog):
         super().__init__(parent)
         import os
         from PySide6.QtWidgets import QListWidget, QPlainTextEdit
-        self.setWindowTitle(f"{nome_app} — Licenze")
+        self.setWindowTitle(T("{0} — Licenze", nome_app))
         self.resize(760, 560)
         self.setStyleSheet(
             f"QDialog {{ background: {NAVY}; }} QLabel {{ color: #ffffff; background: transparent; }}"
@@ -1260,12 +1330,9 @@ class LicenzeDialog(_Centrata, QDialog):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(20, 18, 20, 16)
         lay.setSpacing(12)
-        t = QLabel(f"<b>{nome_app} {versione}</b> © 2026 {AUTORE}.<br>"
-                   f"Software libero sotto licenza {_link('GNU Affero General Public License v3.0', AGPL)}, "
-                   "senza alcuna garanzia.<br>"
-                   f"Codice sorgente di questa versione: {_link(url_sorgente, url_sorgente)}<br>"
-                   f"Il nome e il logo «{nome_app}» non sono coperti dalla licenza: una copia modificata "
-                   "deve usare un nome diverso.")
+        t = QLabel(T("<b>{0} {1}</b> © 2026 {2}.<br>Software libero sotto licenza {3}, senza alcuna "
+                     "garanzia.<br>Codice sorgente di questa versione: {4}<br>Il nome e il logo «{5}» non "
+                     "sono coperti dalla licenza: una copia modificata deve usare un nome diverso.", nome_app, versione, AUTORE, _link('GNU Affero General Public License v3.0', AGPL), _link(url_sorgente, url_sorgente), nome_app))
         t.setObjectName("tkTesto")
         t.setWordWrap(True)
         t.setTextFormat(Qt.TextFormat.RichText)
@@ -1290,13 +1357,13 @@ class LicenzeDialog(_Centrata, QDialog):
         except Exception:
             pass
         if not self._file:
-            self.testo.setPlainText(f"Testi delle licenze non trovati. Li trovi nel codice sorgente: {url_sorgente}")
+            self.testo.setPlainText(T("Testi delle licenze non trovati. Li trovi nel codice sorgente: {0}", url_sorgente))
         self.elenco.currentRowChanged.connect(self._mostra)
         if self._file:
             self.elenco.setCurrentRow(0)
         riga = QHBoxLayout()
         riga.addStretch(1)
-        chiudi = QPushButton("Chiudi")
+        chiudi = QPushButton(T("Chiudi"))
         chiudi.clicked.connect(self.accept)
         riga.addWidget(chiudi)
         lay.addLayout(riga)
@@ -1307,4 +1374,5 @@ class LicenzeDialog(_Centrata, QDialog):
                 with open(self._file[i], encoding="utf-8", errors="replace") as fh:
                     self.testo.setPlainText(fh.read())
             except Exception as e:
-                self.testo.setPlainText(f"Non riesco a leggere il file: {e}")
+                logging.getLogger("tk").warning("licenza: %r", e)
+                self.testo.setPlainText(T("Non riesco a leggere il file."))
