@@ -9,3 +9,8 @@ assets/*.icns
 tests/*.png
 tests/*.txt
 tests/*.csv
+compilato/
+msix/
+msix-risorse/
+msix-priconfig.xml
+prove/

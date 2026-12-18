@@ -29,8 +29,8 @@ from tkdesk.util import (
     nascondi_dalla_cattura, open_path, videos_dir,
 )
 
-BLOCCATO = ("Mentre qualcuno controlla questo computer non si può attivare l'accesso non presidiato, la password "
-            "fissa o l'avvio con il computer: chiudi prima il collegamento con «Termina».")
+BLOCCATO = (T("Mentre qualcuno controlla questo computer non si può attivare l'accesso non presidiato, la password "
+            "fissa o l'avvio con il computer: chiudi prima il collegamento con «Termina»."))
 
 STYLE_DESK = STYLE + f"""
 QLabel#bigid {{ font-size:34px; font-weight:800; color:{NAVY}; letter-spacing:1px; }}
@@ -75,7 +75,7 @@ def copia(testo):
 class Chat(QFrame):
     invia = Signal(str)
 
-    def __init__(self, titolo="CHAT"):
+    def __init__(self, titolo=T("CHAT")):
         super().__init__()
         self.setObjectName("chatbox")
         self.setFixedWidth(300)
@@ -88,10 +88,10 @@ class Chat(QFrame):
         lay.addWidget(self.log, 1)
         riga = QHBoxLayout()
         self.campo = QLineEdit()
-        self.campo.setPlaceholderText("Scrivi un messaggio…")
+        self.campo.setPlaceholderText(T("Scrivi un messaggio…"))
         self.campo.returnPressed.connect(self._manda)
         riga.addWidget(self.campo, 1)
-        riga.addWidget(mini_btn("chat", "Invia", self._manda, ACCENT))
+        riga.addWidget(mini_btn("chat", T("Invia"), self._manda, ACCENT))
         lay.addLayout(riga)
 
     def _manda(self):
@@ -126,7 +126,7 @@ class Video(QWidget):
         self._ultima = None
         self.timer = QTimer(self, interval=16, timeout=self._manda_mossa)
         self.timer.start()
-        self.messaggio = "Collegamento in corso…"
+        self.messaggio = T("Collegamento in corso…")
         self.trascino = False
         self.remoto = None      # posizione 0..1 del puntatore dell'altro computer
         # la tua freccia resta (Pietro: «deve apparire il mio cursore che prende il controllo del suo»);
@@ -173,7 +173,7 @@ class Video(QWidget):
             f.setBold(True)
             p.setFont(f)
             p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
-                       "Rilascia qui: i file vanno sulla Scrivania dell'altro computer")
+                       T("Rilascia qui: i file vanno sulla Scrivania dell'altro computer"))
         if self.messaggio:
             p.setPen(QColor("#e2e8f0"))
             f = QFont(self.font())
@@ -289,18 +289,18 @@ class Sessione(QMainWindow):
         b.addLayout(col)
         b.addStretch(1)
         self.schermi = QComboBox(objectName="schermi")
-        self.schermi.setToolTip("Schermo dell'altro computer")
+        self.schermi.setToolTip(T("Schermo dell'altro computer"))
         self.schermi.hide()
         self.schermi.activated.connect(lambda i: self.m.manda(self.chiave, {"t": "schermo", "i": i}))
         b.addWidget(self.schermi)
-        self.b_file = text_btn("file", "Invia file", self._scegli_file, "#fff", "ghost", "Manda un file all'altro computer (o trascinalo sullo schermo)")
-        self.b_chat = text_btn("chat", "Chat", self._chat, "#fff", "ghost", "Scrivi all'altro computer")
-        self.b_voce = text_btn("phone", "Chiamata", self._voce, "#fff", "ghost", "Parla con l'altra persona (microfono e altoparlanti)")
+        self.b_file = text_btn("file", T("Invia file"), self._scegli_file, "#fff", "ghost", T("Manda un file all'altro computer (o trascinalo sullo schermo)"))
+        self.b_chat = text_btn("chat", T("Chat"), self._chat, "#fff", "ghost", T("Scrivi all'altro computer"))
+        self.b_voce = text_btn("phone", T("Chiamata"), self._voce, "#fff", "ghost", T("Parla con l'altra persona (microfono e altoparlanti)"))
         self.voce = ""
-        self.b_rec = text_btn("record", "Registra", self._registra, "#fff", "ghost",
-                              "Salva la sessione in un video (l'altra persona vede «REC»)")
-        self.b_full = text_btn("full", "", self._schermo_intero, "#fff", "ghost", "Schermo intero")
-        self.b_chiudi = text_btn("close", "Chiudi", self.close, "#fff", "ghost", "Chiudi la sessione")
+        self.b_rec = text_btn("record", T("Registra"), self._registra, "#fff", "ghost",
+                              T("Salva la sessione in un video (l'altra persona vede «REC»)"))
+        self.b_full = text_btn("full", "", self._schermo_intero, "#fff", "ghost", T("Schermo intero"))
+        self.b_chiudi = text_btn("close", T("Chiudi"), self.close, "#fff", "ghost", T("Chiudi la sessione"))
         for w in (self.b_file, self.b_chat, self.b_voce, self.b_rec, self.b_full, self.b_chiudi):
             b.addWidget(w)
         v.addWidget(barra)
@@ -338,7 +338,7 @@ class Sessione(QMainWindow):
 
     def stato_chiamata(self, testo):
         if testo.startswith("avviso:"):
-            self._avviso(T(testo[7:]))     # l'altro computer manda i suoi avvisi in italiano
+            self._avviso(lingua.ricevuto(testo[7:]))     # l'altro computer manda i suoi avvisi in italiano
             return
         if testo == "schermi":
             self._schermi(self.m.info(self.chiave))
@@ -360,7 +360,7 @@ class Sessione(QMainWindow):
         if manca:
             self._avviso(T("Sull'altro computer manca il permesso {0}: chi è davanti deve concederlo (tk-desk gli "
                            "mostra come).", " + ".join(manca)))
-        self.video.messaggio = "In attesa dello schermo…"
+        self.video.messaggio = T("In attesa dello schermo…")
         self.video.setFocus()
         self.p.ricorda_recente(self.id_remoto, nome)
 
@@ -368,7 +368,7 @@ class Sessione(QMainWindow):
         schermi = info.get("schermi") or []
         self.schermi.clear()
         for i, s in enumerate(schermi):
-            self.schermi.addItem(f"Schermo {i + 1} · {s['width']}×{s['height']}")
+            self.schermi.addItem(T("Schermo {0} · {1}×{2}", i + 1, s['width'], s['height']))
         self.schermi.setCurrentIndex(int(info.get("attivo") or 0))
         self.schermi.setVisible(len(schermi) > 1)
 
@@ -382,7 +382,7 @@ class Sessione(QMainWindow):
             self.aperta = None
             return
         self.aperta = None
-        tk_info(self, APP_TITLE, motivo or "Sessione chiusa.")
+        tk_info(self, APP_TITLE, motivo or T("Sessione chiusa."))
         self.close()
 
     def chat_ricevuta(self, testo):
@@ -391,26 +391,25 @@ class Sessione(QMainWindow):
         QApplication.alert(self)
 
     def file_ricevuto(self, percorso):
-        self.stato.setText(f"File ricevuto, è sulla tua Scrivania: {os.path.basename(percorso)}")
+        self.stato.setText(T("File ricevuto, è sulla tua Scrivania: {0}", os.path.basename(percorso)))
 
     def avanzamento(self, nome, fatti, totale):
         if fatti >= totale:
-            self.stato.setText(f"«{nome}» inviato ({human_size(totale)}): se l'altra persona lo accetta, lo trova "
-                               f"sulla sua Scrivania.")
+            self.stato.setText(T("«{0}» inviato ({1}): se l'altra persona lo accetta, lo trova sulla sua Scrivania.", nome, human_size(totale)))
         else:
-            self.stato.setText(f"Invio «{nome}»: {human_size(fatti)} di {human_size(totale)}")
+            self.stato.setText(T("Invio «{0}»: {1} di {2}", nome, human_size(fatti), human_size(totale)))
 
     def registrazione(self, percorso):
         if percorso:
             self.registrando = True
             self.b_rec.setObjectName("rec")
-            self.b_rec.setText("Ferma")
-            self.stato.setText(f"Registrazione in corso: {percorso}")
+            self.b_rec.setText(T("Ferma"))
+            self.stato.setText(T("Registrazione in corso: {0}", percorso))
         else:
             self.registrando = False
             self.b_rec.setObjectName("ghost")
-            self.b_rec.setText("Registra")
-            self.stato.setText("Registrazione salvata nella cartella Video/tk-desk.")
+            self.b_rec.setText(T("Registra"))
+            self.stato.setText(T("Registrazione salvata nella cartella Video/tk-desk."))
         self.b_rec.style().unpolish(self.b_rec)
         self.b_rec.style().polish(self.b_rec)
 
@@ -418,7 +417,7 @@ class Sessione(QMainWindow):
     def _scegli_file(self):
         if not self.aperta:
             return
-        file, _ = QFileDialog.getOpenFileNames(self, "File da mandare all'altro computer")
+        file, _ = QFileDialog.getOpenFileNames(self, T("File da mandare all'altro computer"))
         self._manda_file(file)
 
     def _manda_file(self, file):
@@ -436,24 +435,24 @@ class Sessione(QMainWindow):
 
     def voce_stato(self, stato, avviso):
         self.voce = "" if stato in ("chiusa", "rifiutata") else stato
-        testi = {"chiamo": "Chiamo…", "attiva": "Riaggancia"}
-        self.b_voce.setText(testi.get(self.voce, "Chiamata"))
+        testi = {"chiamo": T("Chiamo…"), "attiva": T("Riaggancia")}
+        self.b_voce.setText(testi.get(self.voce, T("Chiamata")))
         self.b_voce.setObjectName("rec" if self.voce == "attiva" else "voce" if self.voce else "ghost")
         self.b_voce.style().unpolish(self.b_voce)
         self.b_voce.style().polish(self.b_voce)
         if stato == "attiva":
             self.stato.setText(T("Chiamata vocale attiva.") + (" " + T("Attenzione: {0}", avviso) if avviso else ""))
         elif stato == "rifiutata":
-            self.stato.setText("L'altra persona non ha accettato la chiamata.")
+            self.stato.setText(T("L'altra persona non ha accettato la chiamata."))
         elif stato == "chiusa":
-            self.stato.setText("Chiamata vocale chiusa.")
+            self.stato.setText(T("Chiamata vocale chiusa."))
         elif stato == "chiamo":
-            self.stato.setText("Chiamata in corso: aspetto che l'altra persona risponda…")
+            self.stato.setText(T("Chiamata in corso: aspetto che l'altra persona risponda…"))
 
     def voce_chiesta(self):
         QApplication.alert(self)
-        scelta = tk_choice(self, "Chiamata vocale", f"{self.titolo.text()} vuole parlare con te.",
-                           [("Rifiuta", "ghost"), ("Rispondi", "accent")], "ask")
+        scelta = tk_choice(self, T("Chiamata vocale"), T("{0} vuole parlare con te.", self.titolo.text()),
+                           [(T("Rifiuta"), "ghost"), (T("Rispondi"), "accent")], "ask")
         self.m.voce(self.chiave, scelta == 1)
         if scelta == 1:
             self.voce_stato("chiamo", "")
@@ -515,7 +514,7 @@ class Barra(QWidget):
         riga.setContentsMargins(8, 8, 10, 8)
         riga.setSpacing(10)
         maniglia = QLabel("⠿")
-        maniglia.setToolTip("Trascina per spostare la barra")
+        maniglia.setToolTip(T("Trascina per spostare la barra"))
         maniglia.setStyleSheet("color:#94a3b8; font-size:18px; padding:0 2px;")
         maniglia.setCursor(Qt.CursorShape.SizeAllCursor)
         riga.addWidget(maniglia)
@@ -533,29 +532,29 @@ class Barra(QWidget):
         hr = QHBoxLayout(self.ridotto)
         hr.setContentsMargins(0, 0, 0, 0)
         hr.setSpacing(8)
-        corto = QLabel("Controllato", objectName="bannertxt")
+        corto = QLabel(T("Controllato"), objectName="bannertxt")
         hr.addWidget(corto)
-        hr.addWidget(text_btn("full", "Apri", lambda: self._riduci(False), "#fff", "ghost", "Mostra la barra intera"))
-        hr.addWidget(text_btn("power", "Termina", self.termina.emit, "#fff", "accent", "Chiudi il collegamento adesso"))
+        hr.addWidget(text_btn("full", T("Apri"), lambda: self._riduci(False), "#fff", "ghost", T("Mostra la barra intera")))
+        hr.addWidget(text_btn("power", T("Termina"), self.termina.emit, "#fff", "accent", T("Chiudi il collegamento adesso")))
         self.ridotto.hide()
         riga.addWidget(self.ridotto)
         self._trascino = None
         self._spostata = False
         self.testo = QLabel("", objectName="bannertxt")
         self.testo.setTextFormat(Qt.TextFormat.PlainText)   # c'è il nome scelto dall'altro computer
-        self.testo.setToolTip("Trascina qui dei file per mandarli a chi ti assiste")
+        self.testo.setToolTip(T("Trascina qui dei file per mandarli a chi ti assiste"))
         h.addWidget(self.testo)
         self.p_rec = QLabel("REC", objectName="recpill")
-        self.p_rec.setToolTip("Chi ti assiste sta registrando lo schermo in un video")
+        self.p_rec.setToolTip(T("Chi ti assiste sta registrando lo schermo in un video"))
         self.p_rec.hide()
         h.addWidget(self.p_rec)
-        h.addWidget(text_btn("chat", "Chat", self.chat.emit, "#fff", "ghost"))
-        self.b_voce = text_btn("phone", "Chiamata", self.voce.emit, "#fff", "ghost", "Parla con chi ti assiste")
+        h.addWidget(text_btn("chat", T("Chat"), self.chat.emit, "#fff", "ghost"))
+        self.b_voce = text_btn("phone", T("Chiamata"), self.voce.emit, "#fff", "ghost", T("Parla con chi ti assiste"))
         h.addWidget(self.b_voce)
-        h.addWidget(text_btn("file", "Invia file", self._scegli, "#fff", "ghost", "Manda file a chi ti assiste (o trascinali qui)"))
+        h.addWidget(text_btn("file", T("Invia file"), self._scegli, "#fff", "ghost", T("Manda file a chi ti assiste (o trascinali qui)")))
         self.setAcceptDrops(True)
-        h.addWidget(text_btn("power", "Termina", self.termina.emit, "#fff", "accent", "Chiudi il collegamento adesso"))
-        h.addWidget(text_btn("", "—", lambda: self._riduci(True), "#fff", "ghost", "Riduci la barra"))
+        h.addWidget(text_btn("power", T("Termina"), self.termina.emit, "#fff", "accent", T("Chiudi il collegamento adesso")))
+        h.addWidget(text_btn("", "—", lambda: self._riduci(True), "#fff", "ghost", T("Riduci la barra")))
 
     # ── spostare e ridurre
     def mousePressEvent(self, e):
@@ -595,7 +594,7 @@ class Barra(QWidget):
             self.move(centro - self.width() // 2, self.y())
 
     def _scegli(self):
-        file, _ = QFileDialog.getOpenFileNames(None, "File da mandare a chi ti assiste")
+        file, _ = QFileDialog.getOpenFileNames(None, T("File da mandare a chi ti assiste"))
         if file:
             self.file.emit(file)
 
@@ -610,8 +609,8 @@ class Barra(QWidget):
             self.file.emit(file)
 
     def voce_stato(self, stato):
-        testi = {"chiamo": "Chiamo…", "attiva": "Riaggancia"}
-        self.b_voce.setText(testi.get(stato, "Chiamata"))
+        testi = {"chiamo": T("Chiamo…"), "attiva": T("Riaggancia")}
+        self.b_voce.setText(testi.get(stato, T("Chiamata")))
         self.b_voce.setObjectName("rec" if stato == "attiva" else "voce" if stato == "chiamo" else "ghost")
         self.b_voce.style().unpolish(self.b_voce)
         self.b_voce.style().polish(self.b_voce)
@@ -645,12 +644,12 @@ class ChatControllato(TkDialog):
         super().__init__(parent, 340)
         self.setModal(False)
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
-        self.head(render_icon(40), "Chat", titolo)
-        self.chat = Chat("MESSAGGI")
+        self.head(render_icon(40), T("Chat"), titolo)
+        self.chat = Chat(T("MESSAGGI"))
         self.chat.setFixedWidth(300)
         self.chat.setFixedHeight(320)
         self.body.addWidget(self.chat)
-        self.body.addWidget(text_btn("", "Chiudi", self.hide))
+        self.body.addWidget(text_btn("", T("Chiudi"), self.hide))
 
 
 class ConfermaAccesso(TkDialog):
@@ -665,9 +664,9 @@ class ConfermaAccesso(TkDialog):
         self.setModal(False)
         self.deciso = False
         chi = T("Il computer {0}", ce.formatta_id(id_)) + (f" («{nome}»)" if nome else "")
-        self.head(ic("alert", "#fbbf24", 40).pixmap(44, 44), "Richiesta di controllo",
-                  "Qualcuno ha scritto il tuo ID e la tua password monouso.")
-        t = QLabel(f"{chi} vuole controllare questo computer: vedrà lo schermo e userà mouse e tastiera.")
+        self.head(ic("alert", "#fbbf24", 40).pixmap(44, 44), T("Richiesta di controllo"),
+                  T("Qualcuno ha scritto il tuo ID e la tua password monouso."))
+        t = QLabel(T("{0} vuole controllare questo computer: vedrà lo schermo e userà mouse e tastiera.", chi))
         t.setTextFormat(Qt.TextFormat.PlainText)
         t.setWordWrap(True)
         t.setStyleSheet("font-size:14px; color:#e2e8f0;")
@@ -683,8 +682,8 @@ class ConfermaAccesso(TkDialog):
         self.body.addWidget(self.conto)
         riga = QHBoxLayout()
         riga.addStretch(1)
-        self.b_no = text_btn("close", "Rifiuta", lambda: self._decidi(False), "#fff", "ghost")
-        self.b_si = text_btn("check", "Accetta", lambda: self._decidi(True), "#fff", "accent")
+        self.b_no = text_btn("close", T("Rifiuta"), lambda: self._decidi(False), "#fff", "ghost")
+        self.b_si = text_btn("check", T("Accetta"), lambda: self._decidi(True), "#fff", "accent")
         self.b_si.setEnabled(False)
         self.b_si.setAutoDefault(False)
         self.b_no.setDefault(True)
@@ -701,7 +700,7 @@ class ConfermaAccesso(TkDialog):
             self.resto -= 1
         if self.resto <= 0:
             return self._decidi(False)
-        self.conto.setText(f"Se non rispondi, tra {self.resto} secondi la richiesta viene rifiutata.")
+        self.conto.setText(T("Se non rispondi, tra {0} secondi la richiesta viene rifiutata.", self.resto))
 
     def _decidi(self, si):
         if self.deciso:
@@ -741,50 +740,50 @@ class PermessiMac(TkDialog):
     """Mac: i due permessi che servono per essere controllati, passo per passo, con i pulsanti che aprono la voce
     giusta. Da Impostazioni si apre anche con i permessi già concessi (tutte e due le voci, con lo stato)."""
 
-    PASSI = ("1. Premi «Apri l'impostazione» (oppure: menu Apple, la mela in alto a sinistra → Impostazioni di "
+    PASSI = (T("1. Premi «Apri l'impostazione» (oppure: menu Apple, la mela in alto a sinistra → Impostazioni di "
              "Sistema → Privacy e sicurezza).\n"
              "2. Accendi l'interruttore accanto a tk-desk. Se non c'è, premi «+» in fondo all'elenco e scegli "
              "tk-desk dalla cartella Applicazioni.\n"
              "3. Conferma con la password del Mac (o con il dito sul Touch ID).\n"
-             "4. Premi «Riapri tk-desk»: il Mac fa valere i permessi solo dopo la riapertura.")
+             "4. Premi «Riapri tk-desk»: il Mac fa valere i permessi solo dopo la riapertura."))
 
     def __init__(self, win, schermo, accesso, tutte=False):
         super().__init__(win, 500)
         from tkdesk.util import apri_impostazioni_mac
         ok = schermo and accesso
         self.head(ic("check" if ok else "alert", "#6ee7b7" if ok else "#fbbf24", 40).pixmap(44, 44),
-                  "Due permessi per farti aiutare",
-                  "Servono solo se altri devono controllare questo Mac. Per controllare un altro computer no.")
+                  T("Due permessi per farti aiutare"),
+                  T("Servono solo se altri devono controllare questo Mac. Per controllare un altro computer no."))
         righe = []
         if tutte or not schermo:
-            righe.append(("REGISTRAZIONE SCHERMO", schermo, "Senza, chi ti aiuta vede solo lo sfondo della scrivania. "
-                          "Sui Mac più nuovi la voce si chiama «Registrazione schermo e audio di sistema».", "schermo"))
+            righe.append((T("REGISTRAZIONE SCHERMO"), schermo, T("Senza, chi ti aiuta vede solo lo sfondo della scrivania. "
+                          "Sui Mac più nuovi la voce si chiama «Registrazione schermo e audio di sistema»."), "schermo"))
         if tutte or not accesso:
-            righe.append(("ACCESSIBILITÀ (MOUSE E TASTIERA)", accesso,
-                          "Senza, chi ti aiuta vede lo schermo ma non può usare mouse e tastiera.", "accessibilita"))
+            righe.append((T("ACCESSIBILITÀ (MOUSE E TASTIERA)"), accesso,
+                          T("Senza, chi ti aiuta vede lo schermo ma non può usare mouse e tastiera."), "accessibilita"))
         for titolo, concesso, testo, quale in righe:
             card = QFrame(objectName="acard")
             cl = QVBoxLayout(card)
             cl.setContentsMargins(16, 12, 16, 12)
             cl.addWidget(QLabel(titolo + ("  ·  " + T("CONCESSO") if concesso else ""), objectName="atitle"))
-            lab = QLabel("Tutto OK: tk-desk ha questo permesso." if concesso else testo)
+            lab = QLabel(T("Tutto OK: tk-desk ha questo permesso.") if concesso else testo)
             lab.setWordWrap(True)
             cl.addWidget(lab)
             if not concesso:
-                cl.addWidget(text_btn("gear", "Apri l'impostazione",
+                cl.addWidget(text_btn("gear", T("Apri l'impostazione"),
                                       lambda _=False, q=quale: apri_impostazioni_mac(q), "#fff", "accent"))
             self.body.addWidget(card)
         if not ok:
             card = QFrame(objectName="acard")
             cl = QVBoxLayout(card)
             cl.setContentsMargins(16, 12, 16, 12)
-            cl.addWidget(QLabel("COME SI FA", objectName="atitle"))
+            cl.addWidget(QLabel(T("COME SI FA"), objectName="atitle"))
             lab = QLabel(self.PASSI)
             lab.setWordWrap(True)
             cl.addWidget(lab)
             self.body.addWidget(card)
-        nota = QLabel("Se nelle Impostazioni tk-desk risulta già acceso ma qui manca (succede dopo un aggiornamento), "
-                      "premi «Ripristina i permessi», concedili di nuovo e tk-desk si riapre da solo.")
+        nota = QLabel(T("Se nelle Impostazioni tk-desk risulta già acceso ma qui manca (succede dopo un aggiornamento), "
+                      "premi «Ripristina i permessi», concedili di nuovo e tk-desk si riapre da solo."))
         nota.setObjectName("asub")
         nota.setWordWrap(True)
         self.body.addWidget(nota)
@@ -792,18 +791,18 @@ class PermessiMac(TkDialog):
         self.err.setWordWrap(True)
         self.body.addWidget(self.err)
         riga0 = QHBoxLayout()
-        riga0.addWidget(text_btn("refresh", "Ripristina i permessi", self._ripristina, "#fff", "ghost"))
+        riga0.addWidget(text_btn("refresh", T("Ripristina i permessi"), self._ripristina, "#fff", "ghost"))
         riga0.addStretch(1)
         if not ok:
-            riga0.addWidget(text_btn("refresh", "Riapri tk-desk", self._riapri, "#fff", "accent"))
+            riga0.addWidget(text_btn("refresh", T("Riapri tk-desk"), self._riapri, "#fff", "accent"))
         self.body.addLayout(riga0)
         self.mai = False
         riga = QHBoxLayout()
         if not tutte:
-            riga.addWidget(text_btn("", "Non chiedere più", lambda: (setattr(self, "mai", True), self.accept()),
+            riga.addWidget(text_btn("", T("Non chiedere più"), lambda: (setattr(self, "mai", True), self.accept()),
                                     "#fff", "ghost"))
         riga.addStretch(1)
-        riga.addWidget(text_btn("", "Chiudi" if tutte else "Più tardi", self.accept, "#fff", "ghost"))
+        riga.addWidget(text_btn("", T("Chiudi") if tutte else T("Più tardi"), self.accept, "#fff", "ghost"))
         self.body.addLayout(riga)
 
     def _riapri(self):
@@ -823,9 +822,9 @@ def _ripristina_e_riavvia(dlg):
         dlg.err.setText(T("Non sono riuscito a togliere le voci vecchie: toglile tu con «−» nelle Impostazioni.") + " " + errore)
         return
     dlg.err.setText("")
-    scelta = tk_choice(dlg, "Permessi richiesti", "Concedi a tk-desk «Registrazione schermo» e «Accessibilità» nelle "
-                                                  "finestre del Mac, poi premi «Riapri tk-desk».",
-                       [("Più tardi", "ghost"), ("Riapri tk-desk", "accent")], "ask")
+    scelta = tk_choice(dlg, T("Permessi richiesti"), T("Concedi a tk-desk «Registrazione schermo» e «Accessibilità» nelle "
+                                                  "finestre del Mac, poi premi «Riapri tk-desk»."),
+                       [(T("Più tardi"), "ghost"), (T("Riapri tk-desk"), "accent")], "ask")
     if scelta == 1:
         from tkdesk.util import riavvia
         riavvia()
@@ -845,10 +844,10 @@ class NonPresidiato(TkDialog):
     def __init__(self, win):
         super().__init__(win, 480)
         self.win = win
-        self.head(ic("key", "#6ee7b7", 40).pixmap(44, 44), "Accesso non presidiato",
-                  "Per entrare in questo computer anche quando non c'è nessuno davanti.")
-        lab = QLabel("Scegli una password fissa (almeno 8 caratteri). Chi la conosce entra in questo computer SENZA "
-                     "che nessuno debba premere «Accetta»: dalla solo a chi ti fidi, mai a chi ti telefona.")
+        self.head(ic("key", "#6ee7b7", 40).pixmap(44, 44), T("Accesso non presidiato"),
+                  T("Per entrare in questo computer anche quando non c'è nessuno davanti."))
+        lab = QLabel(T("Scegli una password fissa (almeno 8 caratteri). Chi la conosce entra in questo computer SENZA "
+                     "che nessuno debba premere «Accetta»: dalla solo a chi ti fidi, mai a chi ti telefona."))
         lab.setWordWrap(True)
         lab.setObjectName("asub")
         self.body.addWidget(lab)
@@ -860,13 +859,13 @@ class NonPresidiato(TkDialog):
             self.body.addWidget(avviso)
         self.p1 = QLineEdit()
         self.p1.setEchoMode(QLineEdit.EchoMode.Password)
-        self.p1.setPlaceholderText("Password fissa")
+        self.p1.setPlaceholderText(T("Password fissa"))
         self.p2 = QLineEdit()
         self.p2.setEchoMode(QLineEdit.EchoMode.Password)
-        self.p2.setPlaceholderText("Ripeti la password")
+        self.p2.setPlaceholderText(T("Ripeti la password"))
         self.body.addWidget(self.p1)
         self.body.addWidget(self.p2)
-        self.avvio = QCheckBox("Avvia tk-desk con il computer (resta vicino all'orologio)")
+        self.avvio = QCheckBox(T("Avvia tk-desk con il computer (resta vicino all'orologio)"))
         self.avvio.setStyleSheet("color:#e2e8f0;")
         try:
             self.avvio.setChecked(avvio_automatico())
@@ -892,10 +891,10 @@ class NonPresidiato(TkDialog):
                 self.avvio.setEnabled(False)
         riga = QHBoxLayout()
         if win.motore.ha_password_fissa():
-            riga.addWidget(text_btn("trash", "Togli la password fissa", self._togli, "#fff", "ghost"))
+            riga.addWidget(text_btn("trash", T("Togli la password fissa"), self._togli, "#fff", "ghost"))
         riga.addStretch(1)
-        riga.addWidget(text_btn("", "Annulla", self.reject, "#fff", "ghost"))
-        riga.addWidget(text_btn("check", "Salva", self._salva, "#fff", "accent"))
+        riga.addWidget(text_btn("", T("Annulla"), self.reject, "#fff", "ghost"))
+        riga.addWidget(text_btn("check", T("Salva"), self._salva, "#fff", "accent"))
         self.body.addLayout(riga)
 
     def _salva(self):
@@ -907,10 +906,10 @@ class NonPresidiato(TkDialog):
             return
         if a or b:
             if len(a) < 8:
-                self.err.setText("La password fissa deve avere almeno 8 caratteri.")
+                self.err.setText(T("La password fissa deve avere almeno 8 caratteri."))
                 return
             if a != b:
-                self.err.setText("Le due password non sono uguali.")
+                self.err.setText(T("Le due password non sono uguali."))
                 return
             try:
                 self.win.motore.imposta_password_fissa(a)
@@ -941,8 +940,8 @@ class Rubrica(TkDialog):
     def __init__(self, win):
         super().__init__(win, 560)
         self.win = win
-        self.head(ic("book", "#6ee7b7", 40).pixmap(44, 44), "Rubrica dei computer",
-                  "I computer che controlli spesso. Il punto verde dice quali sono accesi adesso.")
+        self.head(ic("book", "#6ee7b7", 40).pixmap(44, 44), T("Rubrica dei computer"),
+                  T("I computer che controlli spesso. Il punto verde dice quali sono accesi adesso."))
         self.lista = QVBoxLayout()
         self.lista.setSpacing(6)
         box = QWidget()
@@ -955,12 +954,12 @@ class Rubrica(TkDialog):
         self.body.addWidget(scorri)
         nuovo = QHBoxLayout()
         self.n_nome = QLineEdit()
-        self.n_nome.setPlaceholderText("Nome (es. Ufficio Rossi)")
+        self.n_nome.setPlaceholderText(T("Nome (es. Ufficio Rossi)"))
         self.n_id = QLineEdit()
         self.n_id.setPlaceholderText("ID")
         self.n_id.setFixedWidth(130)
         self.n_pw = QLineEdit()
-        self.n_pw.setPlaceholderText("Password fissa (facoltativa)")
+        self.n_pw.setPlaceholderText(T("Password fissa (facoltativa)"))
         self.n_pw.setEchoMode(QLineEdit.EchoMode.Password)
         nuovo.addWidget(self.n_nome, 1)
         nuovo.addWidget(self.n_id)
@@ -969,9 +968,9 @@ class Rubrica(TkDialog):
         self.err = QLabel("", objectName="err")
         self.body.addWidget(self.err)
         riga = QHBoxLayout()
-        riga.addWidget(text_btn("plus", "Aggiungi", self._aggiungi, "#fff", "accent"))
+        riga.addWidget(text_btn("plus", T("Aggiungi"), self._aggiungi, "#fff", "accent"))
         riga.addStretch(1)
-        riga.addWidget(text_btn("", "Chiudi", self.accept, "#fff", "ghost"))
+        riga.addWidget(text_btn("", T("Chiudi"), self.accept, "#fff", "ghost"))
         self.body.addLayout(riga)
         self.stati = {}
         self._disegna()
@@ -987,7 +986,7 @@ class Rubrica(TkDialog):
                 w.deleteLater()
         voci = self._voci()
         if not voci:
-            vuoto = QLabel("Ancora nessun computer: aggiungilo qui sotto con nome e ID.")
+            vuoto = QLabel(T("Ancora nessun computer: aggiungilo qui sotto con nome e ID."))
             vuoto.setObjectName("asub")
             self.lista.addWidget(vuoto)
         for v in voci:
@@ -997,7 +996,7 @@ class Rubrica(TkDialog):
             acceso = (self.stati.get(v["id"]) or {}).get("acceso")
             punto = QLabel()
             punto.setPixmap(ic("dot", "#4ade80" if acceso else "#64748b", 14).pixmap(14, 14))
-            punto.setToolTip("Acceso" if acceso else "Spento o tk-desk chiuso")
+            punto.setToolTip(T("Acceso") if acceso else T("Spento o tk-desk chiuso"))
             h.addWidget(punto)
             col = QVBoxLayout()
             col.setSpacing(0)
@@ -1008,8 +1007,8 @@ class Rubrica(TkDialog):
             s.setObjectName("asub")
             col.addWidget(s)
             h.addLayout(col, 1)
-            h.addWidget(text_btn("link", "Collegati", lambda _=False, x=v: self._collega(x), "#fff", "accent"))
-            h.addWidget(mini_btn("trash", "Togli dalla rubrica", lambda _=False, x=v: self._togli(x), "#fca5a5"))
+            h.addWidget(text_btn("link", T("Collegati"), lambda _=False, x=v: self._collega(x), "#fff", "accent"))
+            h.addWidget(mini_btn("trash", T("Togli dalla rubrica"), lambda _=False, x=v: self._togli(x), "#fca5a5"))
             self.lista.addWidget(card)
         self.lista.addStretch(1)
 
@@ -1024,7 +1023,7 @@ class Rubrica(TkDialog):
     def _aggiungi(self):
         id_ = ce.pulisci_id(self.n_id.text())
         if not id_:
-            self.err.setText("L'ID ha 9 cifre.")
+            self.err.setText(T("L'ID ha 9 cifre."))
             return
         voci = [v for v in self._voci() if v["id"] != id_]
         voce = {"id": id_, "nome": self.n_nome.text().strip()[:60]}
@@ -1053,8 +1052,8 @@ class Rubrica(TkDialog):
         self.win.campo_id.setText(ce.formatta_id(voce["id"]))
         self.win.campo_pw.setFocus()
         if voce.get("chiave"):
-            self.win.err.setText("La password salvata non si legge su questo computer (o con questo utente): "
-                                 "scrivila qui.")
+            self.win.err.setText(T("La password salvata non si legge su questo computer (o con questo utente): "
+                                 "scrivila qui."))
 
 
 class Impostazioni(TkDialog):
@@ -1063,17 +1062,17 @@ class Impostazioni(TkDialog):
     def __init__(self, win):
         super().__init__(win, 500)
         self.win = win
-        self.head(ic("gear", "#6ee7b7", 40).pixmap(44, 44), "Impostazioni", "")
+        self.head(ic("gear", "#6ee7b7", 40).pixmap(44, 44), T("Impostazioni"), "")
         card = QFrame(objectName="acard")
         cl = QVBoxLayout(card)
         cl.setContentsMargins(16, 12, 16, 12)
-        cl.addWidget(QLabel("NOME DI QUESTO COMPUTER", objectName="atitle"))
+        cl.addWidget(QLabel(T("NOME DI QUESTO COMPUTER"), objectName="atitle"))
         self.nome = QLineEdit(str(win.settings.value("nome_computer", "") or ""))
-        self.nome.setPlaceholderText(ce.nome_di_sistema() or "Nome del computer")
+        self.nome.setPlaceholderText(ce.nome_di_sistema() or T("Nome del computer"))
         self.nome.setMaxLength(60)
         cl.addWidget(self.nome)
-        lab = QLabel("Lo vede chi ti controlla e chi controlli, e va al centralino (dal prossimo avvio). "
-                     "Vuoto = il nome del computer.")
+        lab = QLabel(T("Lo vede chi ti controlla e chi controlli, e va al centralino (dal prossimo avvio). "
+                     "Vuoto = il nome del computer."))
         lab.setObjectName("asub")
         lab.setWordWrap(True)
         cl.addWidget(lab)
@@ -1081,13 +1080,13 @@ class Impostazioni(TkDialog):
         card2 = QFrame(objectName="acard")
         c2 = QVBoxLayout(card2)
         c2.setContentsMargins(16, 12, 16, 12)
-        c2.addWidget(QLabel("DURANTE LE SESSIONI", objectName="atitle"))
-        self.appunti = QCheckBox("Condividi gli appunti (il testo copiato passa all'altro computer)")
+        c2.addWidget(QLabel(T("DURANTE LE SESSIONI"), objectName="atitle"))
+        self.appunti = QCheckBox(T("Condividi gli appunti (il testo copiato passa all'altro computer)"))
         self.appunti.setChecked(bool(win.settings.value("appunti", False)))
         self.appunti.setStyleSheet("color:#e2e8f0;")
         c2.addWidget(self.appunti)
-        nota = QLabel("Spento di default: negli appunti finiscono anche password e dati copiati. Con più sessioni "
-                      "aperte va solo a quella in primo piano.")
+        nota = QLabel(T("Spento di default: negli appunti finiscono anche password e dati copiati. Con più sessioni "
+                      "aperte va solo a quella in primo piano."))
         nota.setObjectName("asub")
         nota.setWordWrap(True)
         c2.addWidget(nota)
@@ -1099,10 +1098,10 @@ class Impostazioni(TkDialog):
         card3 = QFrame(objectName="acard")
         c3 = QVBoxLayout(card3)
         c3.setContentsMargins(16, 12, 16, 12)
-        c3.addWidget(QLabel("LINGUA", objectName="atitle"))
+        c3.addWidget(QLabel(T("LINGUA"), objectName="atitle"))
         self.lingua = QComboBox()
         self.codici = ["auto"] + [c for c, _ in lingua.LINGUE]    # italiano sempre per ultimo
-        self.lingua.addItem("Automatica (lingua di Windows)" if IS_WIN else "Automatica (lingua del sistema)")
+        self.lingua.addItem(T("Automatica (lingua di Windows)") if IS_WIN else T("Automatica (lingua del sistema)"))
         for _, nome in lingua.LINGUE:
             self.lingua.addItem(nome)
         attuale = lingua.scelta(win.settings)
@@ -1110,21 +1109,21 @@ class Impostazioni(TkDialog):
         c3.addWidget(self.lingua)
         self.body.addWidget(card3)
         riga = QHBoxLayout()
-        riga.addWidget(text_btn("key", "Accesso non presidiato", self._non_presidiato, "#fff", "ghost"))
+        riga.addWidget(text_btn("key", T("Accesso non presidiato"), self._non_presidiato, "#fff", "ghost"))
         if IS_MAC:
-            riga.addWidget(text_btn("lock", "Permessi del Mac", self._permessi, "#fff", "ghost"))
+            riga.addWidget(text_btn("lock", T("Permessi del Mac"), self._permessi, "#fff", "ghost"))
         riga.addStretch(1)
         self.body.addLayout(riga)
         if IS_MAC or IS_LINUX:      # riga a sé: accanto agli altri il testo veniva tagliato
             riga_c = QHBoxLayout()
-            riga_c.addWidget(text_btn("trash", "Cancella tutto e togli l'avvio automatico", self._cancella, "#fca5a5",
+            riga_c.addWidget(text_btn("trash", T("Cancella tutto e togli l'avvio automatico"), self._cancella, "#fca5a5",
                                       "ghost"))
             riga_c.addStretch(1)
             self.body.addLayout(riga_c)
         riga2 = QHBoxLayout()
         riga2.addStretch(1)
-        riga2.addWidget(text_btn("", "Annulla", self.reject, "#fff", "ghost"))
-        riga2.addWidget(text_btn("check", "Salva", self._salva, "#fff", "accent"))
+        riga2.addWidget(text_btn("", T("Annulla"), self.reject, "#fff", "ghost"))
+        riga2.addWidget(text_btn("check", T("Salva"), self._salva, "#fff", "accent"))
         self.body.addLayout(riga2)
 
     def _salva(self):
@@ -1151,13 +1150,13 @@ class Impostazioni(TkDialog):
 
     def _cancella(self):
         if IS_LINUX:
-            testo = ("Tolgo l'avvio automatico, la password fissa, la rubrica, le impostazioni, i dati di tk-desk e la "
+            testo = (T("Tolgo l'avvio automatico, la password fissa, la rubrica, le impostazioni, i dati di tk-desk e la "
                      "voce nel menu delle applicazioni da questo computer, poi chiudo tk-desk. Per finire cancella il "
-                     "file AppImage di tk-desk.")
+                     "file AppImage di tk-desk."))
         else:
-            testo = ("Tolgo l'avvio automatico, la password fissa, la rubrica, le impostazioni e i dati di tk-desk da "
-                     "questo Mac, poi chiudo tk-desk. Per finire trascina tk-desk dalle Applicazioni al Cestino.")
-        scelta = tk_choice(self, "Cancella tutto", testo, [("Annulla", "ghost"), ("Cancella tutto", "accent")], "warn")
+            testo = (T("Tolgo l'avvio automatico, la password fissa, la rubrica, le impostazioni e i dati di tk-desk da "
+                     "questo Mac, poi chiudo tk-desk. Per finire trascina tk-desk dalle Applicazioni al Cestino."))
+        scelta = tk_choice(self, T("Cancella tutto"), testo, [(T("Annulla"), "ghost"), (T("Cancella tutto"), "accent")], "warn")
         if scelta != 1:
             return
         if self.win.motore.sessioni_entrata():
@@ -1256,29 +1255,29 @@ class Principale(QMainWindow):
         col = QVBoxLayout()
         col.setSpacing(0)
         col.addWidget(QLabel(APP_TITLE, objectName="brand"))
-        col.addWidget(QLabel(f"Versione {VERSION}", objectName="ver"))
+        col.addWidget(QLabel(T("Versione {0}", VERSION), objectName="ver"))
         hl.addLayout(col)
         hl.addStretch(1)
-        self.update_btn = text_btn("refresh", "Aggiorna", self.show_update_dialog, "#fff", "accent")
+        self.update_btn = text_btn("refresh", T("Aggiorna"), self.show_update_dialog, "#fff", "accent")
         self.update_btn.hide()
         hl.addWidget(self.update_btn)
-        self.b_rubrica = text_btn("book", "Rubrica", self._rubrica, tip="I tuoi computer, con chi è acceso")
-        self.b_imp = text_btn("key", "Accesso non presidiato", self._non_presidiato,
-                              tip="Password fissa e avvio con il computer")
-        self.b_conf = text_btn("gear", "Impostazioni", self._impostazioni,
-                               tip="Nome del computer, appunti condivisi, statistiche, lingua")
+        self.b_rubrica = text_btn("book", T("Rubrica"), self._rubrica, tip=T("I tuoi computer, con chi è acceso"))
+        self.b_imp = text_btn("key", T("Accesso non presidiato"), self._non_presidiato,
+                              tip=T("Password fissa e avvio con il computer"))
+        self.b_conf = text_btn("gear", T("Impostazioni"), self._impostazioni,
+                               tip=T("Nome del computer, appunti condivisi, statistiche, lingua"))
         hl.addWidget(self.b_rubrica)
         hl.addWidget(self.b_imp)
         hl.addWidget(self.b_conf)
-        hl.addWidget(text_btn("info", "", self.act_about, tip="Informazioni" if da_store() else "Informazioni e aggiornamenti"))
+        hl.addWidget(text_btn("info", "", self.act_about, tip=T("Informazioni") if da_store() else T("Informazioni e aggiornamenti")))
         root.addWidget(header)
 
         riga = QHBoxLayout()
         riga.setSpacing(14)
         # questo computer
-        c1 = Card("monitor", "Questo computer")
+        c1 = Card("monitor", T("Questo computer"))
         c1.head.addWidget(self._pill_stato())
-        t = QLabel("Per farti aiutare, detta ID e password a chi ti assiste.")
+        t = QLabel(T("Per farti aiutare, detta ID e password a chi ti assiste."))
         t.setObjectName("hint")
         t.setWordWrap(True)
         c1.lay.addWidget(t)
@@ -1288,12 +1287,12 @@ class Principale(QMainWindow):
         il.setContentsMargins(16, 10, 10, 10)
         colid = QVBoxLayout()
         colid.setSpacing(0)
-        colid.addWidget(QLabel("IL TUO ID", objectName="field"))
+        colid.addWidget(QLabel(T("IL TUO ID"), objectName="field"))
         self.lab_id = QLabel("…", objectName="bigid")
         self.lab_id.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         colid.addWidget(self.lab_id)
         il.addLayout(colid, 1)
-        il.addWidget(mini_btn("copy", "Copia l'ID", lambda: copia(self.motore.id)))
+        il.addWidget(mini_btn("copy", T("Copia l'ID"), lambda: copia(self.motore.id)))
         c1.lay.addWidget(idbox)
         pwbox = QFrame(objectName="pwbox")
         pwbox.setMinimumHeight(66)
@@ -1301,13 +1300,13 @@ class Principale(QMainWindow):
         pl.setContentsMargins(16, 10, 10, 10)
         colpw = QVBoxLayout()
         colpw.setSpacing(0)
-        colpw.addWidget(QLabel("PASSWORD MONOUSO", objectName="field"))
+        colpw.addWidget(QLabel(T("PASSWORD MONOUSO"), objectName="field"))
         self.lab_pw = QLabel("……", objectName="bigpw")
         self.lab_pw.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         colpw.addWidget(self.lab_pw)
         pl.addLayout(colpw, 1)
-        pl.addWidget(mini_btn("copy", "Copia la password", lambda: copia(self.motore.password)))
-        pl.addWidget(mini_btn("refresh", "Nuova password", self.motore.nuova_password))
+        pl.addWidget(mini_btn("copy", T("Copia la password"), lambda: copia(self.motore.password)))
+        pl.addWidget(mini_btn("refresh", T("Nuova password"), self.motore.nuova_password))
         c1.lay.addWidget(pwbox)
         truffa = QLabel(ANTITRUFFA, objectName="truffa")
         truffa.setWordWrap(True)
@@ -1321,30 +1320,30 @@ class Principale(QMainWindow):
         self.lab_np.setWordWrap(True)
         c1.lay.addWidget(self.lab_np)
         c1.lay.addStretch(1)
-        nota = QLabel("A ogni collegamento decidi tu con «Accetta». La password cambia dopo ogni sessione e da sola "
-                      "dopo 10 minuti. Puoi chiudere il collegamento quando vuoi.")
+        nota = QLabel(T("A ogni collegamento decidi tu con «Accetta». La password cambia dopo ogni sessione e da sola "
+                      "dopo 10 minuti. Puoi chiudere il collegamento quando vuoi."))
         nota.setObjectName("hint")
         nota.setWordWrap(True)
         c1.lay.addWidget(nota)
         riga.addWidget(c1, 1)
         # controlla un altro computer
-        c2 = Card("link", "Controlla un altro computer")
-        t2 = QLabel("Scrivi ID e password che ti detta l'altra persona.")
+        c2 = Card("link", T("Controlla un altro computer"))
+        t2 = QLabel(T("Scrivi ID e password che ti detta l'altra persona."))
         t2.setObjectName("hint")
         t2.setWordWrap(True)
         c2.lay.addWidget(t2)
         self.campo_id = QLineEdit(objectName="bigin")
-        self.campo_id.setPlaceholderText("ID del computer (9 cifre)")
+        self.campo_id.setPlaceholderText(T("ID del computer (9 cifre)"))
         self.campo_id.textEdited.connect(self._formatta_campo)
         self.campo_pw = QLineEdit(objectName="bigin")
-        self.campo_pw.setPlaceholderText("Password (6 cifre)")
+        self.campo_pw.setPlaceholderText(T("Password (6 cifre)"))
         # in chiaro: è la monouso che ti dettano, così vedi se l'hai scritta giusta (Pietro, 25/10)
         self.campo_pw.returnPressed.connect(self._collegati)
         self.campo_pw.textEdited.connect(self._formatta_pw)
         self.campo_id.returnPressed.connect(self.campo_pw.setFocus)
         c2.lay.addWidget(self.campo_id)
         c2.lay.addWidget(self.campo_pw)
-        self.b_collega = text_btn("link", "Collegati", self._collegati, "#fff", "accent")
+        self.b_collega = text_btn("link", T("Collegati"), self._collegati, "#fff", "accent")
         self.b_collega.setObjectName("accent")
         self.b_collega.setMinimumHeight(46)
         c2.lay.addWidget(self.b_collega)
@@ -1352,7 +1351,7 @@ class Principale(QMainWindow):
         self.err.setStyleSheet(f"color:{RED}; font-weight:600;")
         self.err.setWordWrap(True)
         c2.lay.addWidget(self.err)
-        c2.lay.addWidget(QLabel("RECENTI", objectName="field"))
+        c2.lay.addWidget(QLabel(T("RECENTI"), objectName="field"))
         self.recenti = QVBoxLayout()
         self.recenti.setSpacing(6)
         c2.lay.addLayout(self.recenti)
@@ -1364,7 +1363,7 @@ class Principale(QMainWindow):
         self.aggiorna_stato()
 
     def _pill_stato(self):
-        self.p_stato = QLabel("COLLEGAMENTO…")
+        self.p_stato = QLabel(T("COLLEGAMENTO…"))
         self.p_stato.setObjectName("pill")
         self.p_stato.setStyleSheet(f"background:{GRAY_400};")
         return self.p_stato
@@ -1409,7 +1408,7 @@ class Principale(QMainWindow):
                 w.deleteLater()
         voci = list(self.settings.value("recenti", []) or [])[:4]
         if not voci:
-            vuoto = QLabel("I computer che controlli compariranno qui.")
+            vuoto = QLabel(T("I computer che controlli compariranno qui."))
             vuoto.setObjectName("hint")
             self.recenti.addWidget(vuoto)
         for v in voci:
@@ -1479,7 +1478,7 @@ class Principale(QMainWindow):
         dlg.activateWindow()
         QApplication.alert(dlg)
         if self.tray:
-            self.tray.showMessage(APP_TITLE, "Qualcuno vuole controllare questo computer: Accetta o Rifiuta.",
+            self.tray.showMessage(APP_TITLE, T("Qualcuno vuole controllare questo computer: Accetta o Rifiuta."),
                                   QSystemTrayIcon.MessageIcon.Warning, 8000)
 
     def _richiesta_chiusa(self, rid):
@@ -1488,7 +1487,7 @@ class Principale(QMainWindow):
             dlg.chiudi()
 
     def _tentativi(self, n, blocco):
-        testo = f"Attenzione: {n} password sbagliate di fila."
+        testo = T("Attenzione: {0} password sbagliate di fila.", n)
         if n > 3:
             testo += " " + T("La password monouso è cambiata.")
         if blocco:
@@ -1500,25 +1499,25 @@ class Principale(QMainWindow):
     def _rec_remota(self, id_, acceso):
         self.barra.rec(acceso)
         if acceso and self.tray:
-            self.tray.showMessage(APP_TITLE, "Chi ti assiste sta registrando lo schermo in un video.",
+            self.tray.showMessage(APP_TITLE, T("Chi ti assiste sta registrando lo schermo in un video."),
                                   QSystemTrayIcon.MessageIcon.Information, 6000)
 
     def _file_in_arrivo(self, chiave, fid, nome, totale):
         da_sessione = chiave in self.sessioni
-        chi = self.sessioni[chiave].titolo.text() if da_sessione else "Chi ti assiste"
+        chi = self.sessioni[chiave].titolo.text() if da_sessione else T("Chi ti assiste")
         from tkdesk.sessione import e_programma
         testo = (T("{0} vuole mandarti «{1}» ({2}).", chi, nome, human_size(int(totale or 0))) + "\n\n"
                  + (T("ATTENZIONE: è un PROGRAMMA. Se lo apri può fare qualsiasi cosa sul computer.") + "\n\n"
                     if e_programma(nome) else "")
-                 + "Accettalo solo se lo aspettavi. Non aprire programmi o documenti ricevuti da chi non conosci: "
-                 "possono rubarti dati e password.")
-        scelta = tk_choice(self.sessioni.get(chiave), "File in arrivo", testo,
-                           [("Rifiuta", "ghost"), ("Accetta", "accent")], "ask")
+                 + T("Accettalo solo se lo aspettavi. Non aprire programmi o documenti ricevuti da chi non conosci: "
+                 "possono rubarti dati e password."))
+        scelta = tk_choice(self.sessioni.get(chiave), T("File in arrivo"), testo,
+                           [(T("Rifiuta"), "ghost"), (T("Accetta"), "accent")], "ask")
         self.motore.accetta_file(chiave, fid, scelta == 1)
 
     def _file_rifiutato(self, chiave, nome, motivo):
         motivo = T(motivo)
-        testo = f"«{nome}» non è passato: {motivo}." if nome else f"File non passato: {motivo}."
+        testo = T("«{0}» non è passato: {1}.", nome, motivo) if nome else T("File non passato: {0}.", motivo)
         if chiave in self.sessioni:
             self.sessioni[chiave]._avviso(testo)
         elif self.tray:
@@ -1568,12 +1567,12 @@ class Principale(QMainWindow):
 
     def _pronto(self, id_):
         self.lab_id.setText(ce.formatta_id(id_))
-        self.p_stato.setText("PRONTO")
+        self.p_stato.setText(T("PRONTO"))
         self.p_stato.setStyleSheet(f"background:{GREEN};")
         self.aggiorna_stato()
 
     def _errore_centralino(self, msg):
-        self.p_stato.setText("NON COLLEGATO")
+        self.p_stato.setText(T("NON COLLEGATO"))
         self.p_stato.setStyleSheet(f"background:{RED};")
         self.p_stato.setToolTip(msg)
 
@@ -1581,10 +1580,10 @@ class Principale(QMainWindow):
         id_ = ce.pulisci_id(self.campo_id.text())
         pw = self.campo_pw.text().strip()
         if not id_:
-            self.err.setText("L'ID ha 9 cifre: controlla di averlo scritto tutto.")
+            self.err.setText(T("L'ID ha 9 cifre: controlla di averlo scritto tutto."))
             return
         if not pw:
-            self.err.setText("Scrivi la password che ti ha detto l'altra persona.")
+            self.err.setText(T("Scrivi la password che ti ha detto l'altra persona."))
             self.campo_pw.setFocus()
             return
         self.err.setText("")
@@ -1615,9 +1614,9 @@ class Principale(QMainWindow):
         self._timer_veglia.start()
         self.lab_tent.hide()
         self.barra.rec(False)
-        self.barra.mostra(f"Questo computer è controllato da {chi}")
+        self.barra.mostra(T("Questo computer è controllato da {0}", chi))
         if self.tray:
-            self.tray.showMessage(APP_TITLE, f"{chi} ora controlla questo computer.", QSystemTrayIcon.MessageIcon.Information, 5000)
+            self.tray.showMessage(APP_TITLE, T("{0} ora controlla questo computer.", chi), QSystemTrayIcon.MessageIcon.Information, 5000)
 
     def _controllato_fine(self, id_, motivo):
         if not self.motore.sessioni_entrata():
@@ -1666,8 +1665,8 @@ class Principale(QMainWindow):
         if chiave in self.sessioni:
             self.sessioni[chiave].voce_chiesta()
             return
-        scelta = tk_choice(None, "Chiamata vocale", "Chi ti assiste vuole parlare con te.",
-                           [("Rifiuta", "ghost"), ("Rispondi", "accent")], "ask")
+        scelta = tk_choice(None, T("Chiamata vocale"), T("Chi ti assiste vuole parlare con te."),
+                           [(T("Rifiuta"), "ghost"), (T("Rispondi"), "accent")], "ask")
         self.motore.voce(chiave, scelta == 1)
         if scelta == 1:
             self._voce_ctrl = "chiamo"
@@ -1680,7 +1679,7 @@ class Principale(QMainWindow):
         self._voce_ctrl = "" if stato in ("chiusa", "rifiutata") else stato
         self.barra.voce_stato(self._voce_ctrl)
         if stato == "attiva" and avviso:
-            tk_warn(None, "Chiamata vocale", f"La chiamata è partita, ma: {avviso}")
+            tk_warn(None, T("Chiamata vocale"), T("La chiamata è partita, ma: {0}", avviso))
 
     def _voce_barra(self):
         ids = self.motore.sessioni_entrata()
@@ -1704,7 +1703,7 @@ class Principale(QMainWindow):
         id_ = id_ or ids[0]
         c = self.chat_ctrl.get(id_)
         if c is None:
-            c = ChatControllato(None, f"con {ce.formatta_id(id_)}")
+            c = ChatControllato(None, T("con {0}", ce.formatta_id(id_)))
             c.chat.invia.connect(lambda t, x=id_: self.motore.manda(x, {"t": "chat", "s": t}))
             self.chat_ctrl[id_] = c
         c.show()
@@ -1716,15 +1715,14 @@ class Principale(QMainWindow):
             self.sessioni[chiave].chat_ricevuta(testo)
         elif chiave in self.motore.sessioni_entrata():
             c = self._chat_controllato(chiave)
-            c.chat.aggiungi("Assistenza", testo)
+            c.chat.aggiungi(T("Assistenza"), testo)
 
     def _file_ricevuto(self, chiave, percorso):
         if chiave in self.sessioni:
             self.sessioni[chiave].file_ricevuto(percorso)
             return
-        scelta = tk_choice(None, "File ricevuto", f"È arrivato «{os.path.basename(percorso)}».\n"
-                                                    f"L'ho messo sulla Scrivania.",
-                           [("Apri la cartella", "ghost"), ("OK", "accent")], "ok")
+        scelta = tk_choice(None, T("File ricevuto"), T("È arrivato «{0}».\nL'ho messo sulla Scrivania.", os.path.basename(percorso)),
+                           [(T("Apri la cartella"), "ghost"), ("OK", "accent")], "ok")
         if scelta == 0:
             open_path(os.path.dirname(percorso))
 
@@ -1772,9 +1770,9 @@ class Principale(QMainWindow):
         self.tray = QSystemTrayIcon(QIcon(render_icon(64)), self)
         self.tray.setToolTip(APP_TITLE)
         menu = QMenu()
-        menu.addAction(QAction("Apri tk-desk", self, triggered=self._mostra))
+        menu.addAction(QAction(T("Apri tk-desk"), self, triggered=self._mostra))
         menu.addSeparator()
-        menu.addAction(QAction("Esci da tk-desk", self, triggered=self._esci))
+        menu.addAction(QAction(T("Esci da tk-desk"), self, triggered=self._esci))
         self.tray.setContextMenu(menu)
         self.tray.activated.connect(lambda r: self._mostra() if r == QSystemTrayIcon.ActivationReason.Trigger else None)
         self.tray.show()
@@ -1820,25 +1818,25 @@ class Principale(QMainWindow):
     def _informazioni(self):
         from tkdesk.tk_licenza_qt import InformazioniDialog
         return InformazioniDialog(
-            pro.licenza(), APP_TITLE, VERSION, "Assistenza remota: schermo, mouse, tastiera, file e chat, con la "
-            "conferma di chi sta al computer.", render_icon(136), "#059669",
-            dati=[("Impostazioni e rubrica", util.data_dir(), "Password fissa e rubrica sono cifrate su questo computer.")],
+            pro.licenza(), APP_TITLE, VERSION, T("Assistenza remota: schermo, mouse, tastiera, file e chat, con la "
+            "conferma di chi sta al computer."), render_icon(136), "#059669",
+            dati=[(T("Impostazioni e rubrica"), util.data_dir(), T("Password fissa e rubrica sono cifrate su questo computer."))],
             url_sorgente=URL_SORGENTE, cartella_licenze=util.cartella_licenze(),
             su_aggiornamenti=None if da_store() else lambda: self.check_updates(True),
-            su_icona_desktop=self._icona_desktop if util.IS_WIN and not da_store() else None, altrove=("C'è anche per Android e iPhone", "https://pietrodefilippis.it/app/"), parent=self)
+            su_icona_desktop=self._icona_desktop if util.IS_WIN and not da_store() else None, altrove=(T("C'è anche per Android e iPhone"), "https://pietrodefilippis.it/app/"), parent=self)
 
     def _icona_desktop(self):
         try:
             path = util.create_desktop_shortcut()
         except Exception as exc:
-            tk_warn(self, APP_TITLE, f"Non riesco a creare l'icona sul Desktop:\n{exc}")
+            tk_warn(self, APP_TITLE, T("Non riesco a creare l'icona sul Desktop:\n{0}", exc))
             return
-        tk_info(self, APP_TITLE, f"Icona creata sul Desktop:\n{path}", "ok")
+        tk_info(self, APP_TITLE, T("Icona creata sul Desktop:\n{0}", path), "ok")
 
     def show_update_button(self, version):
         self.update_btn.setVisible(bool(version))
         if version:
-            self.update_btn.setText(f"Aggiorna a {version}")
+            self.update_btn.setText(T("Aggiorna a {0}", version))
 
     def check_updates(self, manual):
         if da_store():   # gli aggiornamenti arrivano dal Microsoft Store
@@ -1858,8 +1856,7 @@ class Principale(QMainWindow):
     def _checked(self, manifest, error, manual):
         if manifest is None:
             if manual:
-                tk_warn(self, APP_TITLE, f"Impossibile controllare gli aggiornamenti.\n"
-                                         f"Verifica la connessione a internet.\n\n{error}")
+                tk_warn(self, APP_TITLE, T("Impossibile controllare gli aggiornamenti.\nVerifica la connessione a internet.\n\n{0}", error))
             return
         self.settings.setValue("last_check", time.time())
         version = str(manifest["version"])
@@ -1867,7 +1864,7 @@ class Principale(QMainWindow):
             self.settings.setValue("available", "")
             self.show_update_button(None)
             if manual:
-                tk_info(self, APP_TITLE, f"Hai già l'ultima versione di {APP_TITLE} ({VERSION}).", "ok")
+                tk_info(self, APP_TITLE, T("Hai già l'ultima versione di {0} ({1}).", APP_TITLE, VERSION), "ok")
             return
         self.manifest = manifest
         self.settings.setValue("available", version)
@@ -1890,25 +1887,25 @@ class Principale(QMainWindow):
     def start_update(self):
         asset = updater.asset_for(self.manifest)
         if asset is None:
-            tk_info(self, APP_TITLE, "Questa versione non è ancora disponibile per il tuo sistema.")
+            tk_info(self, APP_TITLE, T("Questa versione non è ancora disponibile per il tuo sistema."))
             return
         if not is_installed():
-            tk_info(self, APP_TITLE, "Stai usando la versione di sviluppo: l'aggiornamento automatico "
-                                     "funziona solo con la versione installata.")
+            tk_info(self, APP_TITLE, T("Stai usando la versione di sviluppo: l'aggiornamento automatico "
+                                     "funziona solo con la versione installata."))
             return
         dest = os.path.join(updater.download_dir(), os.path.basename(asset["url"].split("?")[0]))
-        prog = TkProgress(self, "Aggiornamento in corso", f"Scarico {APP_TITLE} {self.manifest['version']}", True)
+        prog = TkProgress(self, T("Aggiornamento in corso"), T("Scarico {0} {1}", APP_TITLE, self.manifest['version']), True)
         prog.show()
         self.dl_thread = t = DownloadThread(asset["url"], dest, asset.get("sha256"), self)
 
         def on_ok(path):
             prog.bar.setRange(0, 0)
-            prog.status.setText("Installazione dell'aggiornamento…")
+            prog.status.setText(T("Installazione dell'aggiornamento…"))
             try:
                 updater.apply_update(path, new_version=str(self.manifest["version"]))
             except Exception as exc:
                 prog.close()
-                tk_warn(self, APP_TITLE, f"Aggiornamento non riuscito:\n{exc}")
+                tk_warn(self, APP_TITLE, T("Aggiornamento non riuscito:\n{0}", exc))
                 return
             self.closing_for_update = True
             self.uscita = True
@@ -1917,7 +1914,7 @@ class Principale(QMainWindow):
         def on_fail(msg):
             prog.close()
             if msg:
-                tk_warn(self, APP_TITLE, f"Aggiornamento non riuscito:\n{msg}")
+                tk_warn(self, APP_TITLE, T("Aggiornamento non riuscito:\n{0}", msg))
 
         prog.canceled.connect(t.cancel)
         t.progress.connect(lambda d, tot: prog.set_progress(d, tot, f"{human_size(d)} di {human_size(tot)}"))
@@ -1932,8 +1929,8 @@ class Principale(QMainWindow):
             e.ignore()
             self.hide()
             if not self.settings.value("avviso_orologio", False):
-                self.tray.showMessage(APP_TITLE, "tk-desk resta acceso qui per l'accesso non presidiato. "
-                                                 "Per chiuderlo: tasto destro sull'icona → Esci.",
+                self.tray.showMessage(APP_TITLE, T("tk-desk resta acceso qui per l'accesso non presidiato. "
+                                                 "Per chiuderlo: tasto destro sull'icona → Esci."),
                                       QSystemTrayIcon.MessageIcon.Information, 6000)
                 self.settings.setValue("avviso_orologio", True)
             return
@@ -2068,6 +2065,10 @@ def _selftest(app, settings, shot):
 
 def main():
     argv = sys.argv[1:]
+    if "--prova-store" in argv:
+        from tkdesk import prova_store
+        i = argv.index("--prova-store")
+        prova_store.run(argv[i + 1], argv[i + 2])
     if "--update-test" in argv:
         sys.exit(cli_update_test(argv))
     if IS_LINUX and any(a.startswith("--prova-") for a in argv):
@@ -2134,7 +2135,7 @@ def main():
     esito = copia.prendi(mostra=not sottofondo)
     if esito != PRESA:
         if esito == NON_RISPONDE:
-            tk_warn(None, APP_TITLE, "tk-desk è già aperto ma non risponde. Riavvia il computer e riprova.")
+            tk_warn(None, APP_TITLE, T("tk-desk è già aperto ma non risponde. Riavvia il computer e riprova."))
         sys.exit(0)
     settings = Settings()     # rilette: la copia di prima può averle salvate mentre si chiudeva
     util.pulisci_in_arrivo()

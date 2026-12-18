@@ -89,6 +89,17 @@ def N(testo):
     return testo
 
 
+def ricevuto(testo):
+    """Un avviso arrivato in italiano da un altro computer: anche nella forma «Schermo non disponibile: motivo»."""
+    if LINGUA == "it" or cerca(testo, _TESTI):
+        return T(testo)
+    prima, _, motivo = testo.partition(": ")
+    for modello in (prima + ": {0}.", prima + ": {0}"):
+        if motivo and modello in _TESTI:
+            return T(modello, T(motivo.rstrip(".") if modello.endswith(".") else motivo))
+    return testo
+
+
 def in_lingua(testo, codice):
     """Un testo in una lingua diversa da quella in uso."""
     return cerca(testo, _catalogo(codice)) or testo

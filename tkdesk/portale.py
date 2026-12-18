@@ -150,7 +150,7 @@ class Portale:
                     try:
                         risposta = self.conn.recv_until_filtered(coda, timeout=timeout)
                     except TimeoutError:
-                        raise ErrorePortale("nessuno ha risposto alla richiesta di condividere lo schermo") from None
+                        raise ErrorePortale(N("nessuno ha risposto alla richiesta di condividere lo schermo")) from None
             finally:
                 try:
                     bus.RemoveMatch(regola)
@@ -158,9 +158,9 @@ class Portale:
                     pass
         codice, risultati = risposta.body
         if codice == 1:
-            raise ErrorePortale("chi è davanti al computer non ha consentito la condivisione dello schermo")
+            raise ErrorePortale(N("chi è davanti al computer non ha consentito la condivisione dello schermo"))
         if codice != 0:
-            raise ErrorePortale(f"il portale ha rifiutato la richiesta ({metodo}, codice {codice})")
+            raise ErrorePortale(N("il portale ha rifiutato la richiesta ({0}, codice {1})").format(metodo, codice))
         return {k: v[1] for k, v in risultati.items()}
 
     # ---- sessione
@@ -168,7 +168,7 @@ class Portale:
         """CreateSession + SelectDevices + SelectSources (nessuna finestra sullo schermo)."""
         v_sc = self.versione("ScreenCast")
         if not v_sc:
-            raise ErrorePortale("il desktop non offre la condivisione dello schermo (xdg-desktop-portal ScreenCast)")
+            raise ErrorePortale(N("il desktop non offre la condivisione dello schermo (xdg-desktop-portal ScreenCast)"))
         v_rd = self.versione("RemoteDesktop") if comandi else 0
         self.remoto = bool(v_rd)
         interfaccia = "RemoteDesktop" if self.remoto else "ScreenCast"
@@ -176,7 +176,7 @@ class Portale:
                             {"session_handle_token": ("s", self._tok + "s")}, 30)
         self.sessione = str(r.get("session_handle") or "")
         if not self.sessione:
-            raise ErrorePortale("il portale non ha creato la sessione")
+            raise ErrorePortale(N("il portale non ha creato la sessione"))
         if self.remoto:
             opz = {"types": ("u", 3)}                       # 1 tastiera + 2 puntatore
             if v_rd >= 2:                                    # permesso ricordato (GNOME 45+, Ubuntu 24.04)
@@ -206,7 +206,7 @@ class Portale:
             self.flussi.append({"nodo": int(nodo), "left": int(pos[0]), "top": int(pos[1]),
                                 "width": int(dim[0]), "height": int(dim[1])})
         if not self.flussi:
-            raise ErrorePortale("nessuno schermo scelto nella finestra del sistema")
+            raise ErrorePortale(N("nessuno schermo scelto nella finestra del sistema"))
         if self.remoto and not self.dispositivi & 2:
             self.remoto = False                             # schermo sì, controllo no
         self.pronto = True
@@ -358,7 +358,7 @@ class LettoreGst:
         except (OSError, ValueError):
             pass
         finally:
-            self.errore = self.errore or ("; ".join(self._stderr[-3:]) or "il flusso dello schermo si è fermato")
+            self.errore = self.errore or ("; ".join(self._stderr[-3:]) or N("il flusso dello schermo si è fermato"))
 
     def _errori(self):
         try:
@@ -430,7 +430,7 @@ class SorgenteWayland:
     def _apri(self):
         try:
             if not gst_launch():
-                raise ErrorePortale("manca GStreamer (gst-launch-1.0) per leggere lo schermo")
+                raise ErrorePortale(N("manca GStreamer (gst-launch-1.0) per leggere lo schermo"))
             p = Portale()
             self.portale = p
             token = leggi_token()
@@ -457,7 +457,7 @@ class SorgenteWayland:
                                                  "mouse e tastiera non arrivano."))
         except Exception as exc:
             self.errore = str(exc) if isinstance(exc, ErrorePortale) else f"{exc.__class__.__name__}: {exc}"
-            self._avvisa(self.al_problema, f"Schermo dell'altro computer non disponibile: {self.errore}.")
+            self._avvisa(self.al_problema, N("Schermo dell'altro computer non disponibile: {0}.").format(self.errore))
 
     def _nuovo_lettore(self):
         with self._lock:
@@ -481,7 +481,7 @@ class SorgenteWayland:
                 try:
                     self._nuovo_lettore()
                 except Exception as exc:
-                    self._avvisa(self.al_problema, f"Cambio di schermo non riuscito: {exc}")
+                    self._avvisa(self.al_problema, N("Cambio di schermo non riuscito: {0}").format(exc))
 
     @property
     def attuale(self):
@@ -492,7 +492,7 @@ class SorgenteWayland:
         lettore = self._lettore
         img = lettore.ultimo if lettore is not None else None
         if img is None:
-            f.set_exception(RuntimeError(self.errore or "schermo non ancora disponibile"))
+            f.set_exception(RuntimeError(self.errore or N("schermo non ancora disponibile")))
         else:
             if not lettore.vivo() and not getattr(self, "_fermo_segnalato", False):
                 self._fermo_segnalato = True

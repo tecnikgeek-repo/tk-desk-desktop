@@ -2,6 +2,11 @@
 import functools
 import sys
 
+from tkdesk.lingua import N
+
+# testo del pacchetto nel menu Start, nella lingua di Windows (pacchetti/store/fai_msix.py)
+DESCRIZIONE = N("Assistenza remota semplice e sicura: controlla un altro computer o fatti aiutare.")
+
 
 def _nome(funzione):
     """Nome dato da Windows al pacchetto in esecuzione, vuoto se tk-desk non viene dallo Store (o non è Windows)."""

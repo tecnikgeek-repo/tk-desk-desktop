@@ -59,8 +59,8 @@ ATTESA_CONFERMA = 30         # secondi per «Accetta» sul computer controllato,
 ATTESA_RISPOSTA = ATTESA_CONFERMA + 20   # chi chiama aspetta anche la conferma dell'altra persona
 ATTESA_COLLEGAMENTO = 25     # secondi perché WebRTC si colleghi
 ATTESA_STRETTA = 20          # secondi per ogni passo della stretta di mano (sfida, offerta)
-INTERROTTA = ("La password non è stata verificata: i due computer non si sono scambiati tutti i messaggi. "
-              "Controlla che tk-desk sia aperto una volta sola su tutti e due, poi riprova.")
+INTERROTTA = (T("La password non è stata verificata: i due computer non si sono scambiati tutti i messaggi. "
+              "Controlla che tk-desk sia aperto una volta sola su tutti e due, poi riprova."))
 PEZZO_FILE = 16 * 1024
 SCADENZA_PASSWORD = 600      # la monouso cambia da sola dopo 10 minuti senza collegamenti
 CONTROLLO_SCADENZA = 5       # ogni quanti secondi si guarda se è scaduta
@@ -432,10 +432,10 @@ class Motore:
             util.dimentica(vecchia)
             return
         if self.controllo_in_corso():
-            raise RuntimeError("Mentre qualcuno controlla questo computer la password fissa non si può impostare: "
-                               "chiudi prima il collegamento.")
+            raise RuntimeError(T("Mentre qualcuno controlla questo computer la password fissa non si può impostare: "
+                               "chiudi prima il collegamento."))
         if not self.id:
-            raise RuntimeError("aspetta che tk-desk sia collegato al centralino")
+            raise RuntimeError(T("aspetta che tk-desk sia collegato al centralino"))
         util.dimentica(vecchia)
         self.imp.setValue("chiave_fissa", util.proteggi("v2:" + ce.chiave2(password, self.id).hex(), "chiave-fissa"))
 
@@ -643,7 +643,7 @@ class Motore:
             def _via():
                 self._manda(sess, self._info_schermi(sess))
                 if getattr(sess.sorgente, "errore", ""):
-                    self._manda(sess, {"t": "avviso", "s": f"Schermo non disponibile: {sess.sorgente.errore}"[:300]})
+                    self._manda(sess, {"t": "avviso", "s": N("Schermo non disponibile: {0}").format(sess.sorgente.errore)[:300]})
                 self.s.controllato_inizio.emit(da, sess.info.get("nome", ""))
                 asyncio.ensure_future(self._manda_cursore(sess))
             if canale.readyState == "open":
@@ -794,12 +794,12 @@ class Motore:
         from tkdesk.tk_licenza import piattaforma
 
         if not self.id:
-            self.s.sessione_chiusa.emit(chiave_s, "tk-desk non è ancora collegato al centralino: riprova tra poco.")
+            self.s.sessione_chiusa.emit(chiave_s, T("tk-desk non è ancora collegato al centralino: riprova tra poco."))
             return
         if id_remoto == self.id:
-            self.s.sessione_chiusa.emit(chiave_s, "Questo è l'ID di questo computer.")
+            self.s.sessione_chiusa.emit(chiave_s, T("Questo è l'ID di questo computer."))
             return
-        self.s.stato_chiamata.emit(chiave_s, "Preparo il collegamento…")
+        self.s.stato_chiamata.emit(chiave_s, T("Preparo il collegamento…"))
         pc = RTCPeerConnection(RTCConfiguration([RTCIceServer(u) for u in STUN] + await self._ponte()))
         sess = _Sessione(chiave_s, id_remoto, pc)
         self._uscite[chiave_s] = sess
@@ -826,13 +826,13 @@ class Motore:
         @pc.on("connectionstatechange")
         async def _stato():
             if pc.connectionState in ("failed", "closed") and not sess.chiusa:
-                await self._chiudi(sess, "Collegamento interrotto.", avvisa=False)
+                await self._chiudi(sess, T("Collegamento interrotto."), avvisa=False)
 
         await pc.setLocalDescription(await pc.createOffer())
         offerta = pc.localDescription.sdp
         if chiave_salvata and not chiave_salvata.startswith("v2:"):
-            return await self._chiudi(sess, "La password salvata è di una versione vecchia di tk-desk: scrivila di "
-                                            "nuovo.", avvisa=False)
+            return await self._chiudi(sess, T("La password salvata è di una versione vecchia di tk-desk: scrivila di "
+                                            "nuovo."), avvisa=False)
         if chiave_salvata:
             chiave, fissa = bytes.fromhex(chiave_salvata[3:]), True
         else:
@@ -852,7 +852,7 @@ class Motore:
                     return tipo_, d_
 
         sfida_arrivata, partita = False, time.monotonic()
-        self.s.stato_chiamata.emit(chiave_s, "Chiamo il computer… Dall'altra parte devono premere «Accetta».")
+        self.s.stato_chiamata.emit(chiave_s, T("Chiamo il computer… Dall'altra parte devono premere «Accetta»."))
         try:
             await self._in_thread(self.ce.invia, id_remoto, "chiamata",
                                   {"v": ce.PROTOCOLLO, "n": n, "p": sp.messaggio(), "fissa": fissa})
@@ -867,7 +867,7 @@ class Motore:
                 if not giusta:
                     # l'altro computer conta il tentativo subito, senza aspettare
                     await self._in_thread(self.ce.invia, id_remoto, "offerta", {"n": n, "c": ""})
-                    return await self._chiudi(sess, "Password sbagliata.", avvisa=False)
+                    return await self._chiudi(sess, T("Password sbagliata."), avvisa=False)
                 corpo = json.dumps({"sdp": offerta, "nome": self._nome(), "piattaforma": piattaforma(),
                                     "versione": VERSION}, separators=(",", ":"))
                 await self._in_thread(self.ce.invia, id_remoto, "offerta", {
@@ -876,8 +876,8 @@ class Motore:
         except ce.ErroreCentralino as e:
             return await self._chiudi(sess, str(e), avvisa=False)
         except asyncio.TimeoutError:
-            return await self._chiudi(sess, "Il computer non risponde: controlla che tk-desk sia aperto e che "
-                                            "l'altra persona abbia premuto «Accetta».", avvisa=False)
+            return await self._chiudi(sess, T("Il computer non risponde: controlla che tk-desk sia aperto e che "
+                                            "l'altra persona abbia premuto «Accetta»."), avvisa=False)
         finally:
             self._chiamate.pop(id_remoto, None)
         if tipo == "rifiuto":
@@ -885,18 +885,18 @@ class Motore:
                 minuti = max(1, round(int(d.get("attesa") or 60) / 60))
             except (TypeError, ValueError):
                 minuti = 1
-            motivi = {"password": "Password sbagliata.",
+            motivi = {"password": T("Password sbagliata."),
                       "bloccato": T("Troppe password sbagliate: il computer non accetta tentativi per 1 minuto.") if minuti == 1
                       else T("Troppe password sbagliate: il computer non accetta tentativi per {0} minuti.", minuti),
                       "interrotta": INTERROTTA,
-                      "occupato": "Quel computer è già in una sessione con qualcun altro.",
-                      "rifiutato": "L'altra persona non ha accettato il collegamento (o non ha risposto in 30 secondi).",
-                      "manomesso": "Il collegamento è stato alterato per strada: interrotto per sicurezza.",
-                      "aggiorna": "Questa versione di tk-desk non si collega più: aggiornala."}
+                      "occupato": T("Quel computer è già in una sessione con qualcun altro."),
+                      "rifiutato": T("L'altra persona non ha accettato il collegamento (o non ha risposto in 30 secondi)."),
+                      "manomesso": T("Il collegamento è stato alterato per strada: interrotto per sicurezza."),
+                      "aggiorna": T("Questa versione di tk-desk non si collega più: aggiornala.")}
             if (d.get("v") or 0) != ce.PROTOCOLLO:
-                motivo = "Su quel computer c'è una versione vecchia di tk-desk: va aggiornata."
+                motivo = T("Su quel computer c'è una versione vecchia di tk-desk: va aggiornata.")
             else:
-                motivo = motivi.get(d.get("motivo"), "Collegamento rifiutato.")
+                motivo = motivi.get(d.get("motivo"), T("Collegamento rifiutato."))
                 if d.get("motivo") == "password" and (
                         sfida_arrivata or time.monotonic() - partita > ATTESA_STRETTA - 2):
                     # tk-desk fino alla 1.2.6 dice «password» anche quando si perde un messaggio: se la sfida è
@@ -910,15 +910,15 @@ class Motore:
             r = json.loads(corpo)
             risposta = str(r["sdp"])
         except (ValueError, KeyError, TypeError):
-            return await self._chiudi(sess, "Risposta non firmata: collegamento interrotto per sicurezza.", avvisa=False)
+            return await self._chiudi(sess, T("Risposta non firmata: collegamento interrotto per sicurezza."), avvisa=False)
         sess.info["nome"] = str(r.get("nome", ""))[:60]
-        self.s.stato_chiamata.emit(chiave_s, "Collegamento in corso…")
+        self.s.stato_chiamata.emit(chiave_s, T("Collegamento in corso…"))
         await pc.setRemoteDescription(RTCSessionDescription(risposta, "answer"))
         try:
             await asyncio.wait_for(aperto.wait(), ATTESA_COLLEGAMENTO)
         except asyncio.TimeoutError:
-            return await self._chiudi(sess, "I due computer non riescono a collegarsi direttamente (rete aziendale o "
-                                            "protetta). Prova da un'altra connessione.", avvisa=True)
+            return await self._chiudi(sess, T("I due computer non riescono a collegarsi direttamente (rete aziendale o "
+                                            "protetta). Prova da un'altra connessione."), avvisa=True)
 
     async def _leggi_video(self, sess, traccia):
         while not sess.chiusa:
@@ -968,7 +968,7 @@ class Motore:
         elif t == "avviso":
             self.s.stato_chiamata.emit(sess.chiave, "avviso:" + str(d.get("s", ""))[:300])
         elif t == "fine":
-            await self._chiudi(sess, "Sessione chiusa dall'altro computer.", avvisa=False)
+            await self._chiudi(sess, T("Sessione chiusa dall'altro computer."), avvisa=False)
 
     def info(self, chiave):
         s = self._uscite.get(chiave)
@@ -1004,7 +1004,7 @@ class Motore:
         if self.appunti_attivi() and testo:
             self.manda(chiave, {"t": "appunti", "s": str(testo)[:200000]})
 
-    def chiudi(self, chiave, motivo="Sessione chiusa."):
+    def chiudi(self, chiave, motivo=T("Sessione chiusa.")):
         s = self._sessione(chiave)
         if s:
             self._nel_ciclo(self._chiudi(s, motivo, avvisa=True))

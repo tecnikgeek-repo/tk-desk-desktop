@@ -125,11 +125,11 @@ class Centralino:
             try:
                 risposta = json.loads(e.read().decode("utf-8"))
             except Exception:
-                raise ErroreCentralino(f"Il server ha risposto {e.code}", "http") from None
+                raise ErroreCentralino(T("Il server ha risposto {0}", e.code), "http") from None
         except (urllib.error.URLError, TimeoutError, OSError) as e:
-            raise ErroreCentralino("Nessuna connessione a internet o server non raggiungibile.", "rete") from e
+            raise ErroreCentralino(T("Nessuna connessione a internet o server non raggiungibile."), "rete") from e
         if not isinstance(risposta, dict):
-            raise ErroreCentralino("Risposta del server non valida.", "risposta")
+            raise ErroreCentralino(T("Risposta del server non valida."), "risposta")
         if not risposta.get("ok"):
             raise ErroreCentralino((risposta.get("message") if LINGUA == "it" else "") or T("Errore del server."), risposta.get("code", ""))
         return risposta

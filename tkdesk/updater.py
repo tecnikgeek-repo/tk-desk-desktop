@@ -14,6 +14,7 @@ from tkdesk import VERSION
 from tkdesk.tk_aggiornamento import asset_valido
 from tkdesk import tk_linux
 from tkdesk.util import APP_ROOT, IS_LINUX, IS_MAC, is_installed, log_dir, mac_bundle_path
+from tkdesk.lingua import T
 
 def _codice_conteggio():
     """«; <codice>» per il manifest: conta l'installazione una volta sola anche se cambia rete (Privacy 4-ter)."""
@@ -151,7 +152,7 @@ def fetch_manifest(url=MANIFEST_URL, timeout=12):
     with _open(url, timeout) as resp:
         data = json.loads(resp.read().decode("utf-8-sig"))
     if not isinstance(data, dict) or "version" not in data:
-        raise ValueError("risposta del server non valida")
+        raise ValueError(T("risposta del server non valida"))
     return data
 
 
@@ -190,7 +191,7 @@ def download(url, dest, sha256=None, progress=None, cancelled=None):
                 progress(done, total)
     if not sha256 or digest.hexdigest().lower() != str(sha256).lower():
         os.remove(tmp)
-        raise ValueError("il file scaricato non è integro (verifica SHA-256 non riuscita). Riprova.")
+        raise ValueError(T("il file scaricato non è integro (verifica SHA-256 non riuscita). Riprova."))
     os.replace(tmp, dest)
     return dest
 

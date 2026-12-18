@@ -411,7 +411,7 @@ class UpdateDialog(TkDialog):
     def __init__(self, parent, manifest):
         super().__init__(parent, 460)
         self.choice = "later"
-        self.head(render_icon(56), f"È disponibile {APP_TITLE} {manifest['version']}",
+        self.head(render_icon(56), T("È disponibile {0} {1}", APP_TITLE, manifest['version']),
                   T("Stai usando la versione {0}", VERSION) +
                   (" · " + T("pubblicata il {0}", manifest["date"]) if manifest.get("date") else ""))
         notes = manifest.get("notes") or []
@@ -422,7 +422,7 @@ class UpdateDialog(TkDialog):
             cl = QVBoxLayout(card)
             cl.setContentsMargins(16, 12, 16, 12)
             cl.setSpacing(4)
-            cl.addWidget(QLabel("NOVITÀ", objectName="atitle"))
+            cl.addWidget(QLabel(T("NOVITÀ"), objectName="atitle"))
             for n in notes:
                 lab = QLabel("•  " + str(n))
                 lab.setWordWrap(True)
@@ -431,14 +431,14 @@ class UpdateDialog(TkDialog):
             self.body.addWidget(card)
         row = QHBoxLayout()
         row.setSpacing(8)
-        for label, value in (("Salta questa versione", "skip"), ("Più tardi", "later")):
+        for label, value in ((T("Salta questa versione"), "skip"), (T("Più tardi"), "later")):
             b = QPushButton(label)
             b.setObjectName("ghost")
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.clicked.connect(lambda _=False, v=value: self._done(v))
             row.addWidget(b)
         row.addStretch(1)
-        go = text_btn("refresh", "Aggiorna ora", lambda: self._done("go"), "#fff", "accent")
+        go = text_btn("refresh", T("Aggiorna ora"), lambda: self._done("go"), "#fff", "accent")
         go.setDefault(True)
         row.addWidget(go)
         self.body.addLayout(row)
@@ -465,7 +465,7 @@ class TkProgress(TkDialog):
         if cancelable:
             row = QHBoxLayout()
             row.addStretch(1)
-            b = QPushButton("Annulla")
+            b = QPushButton(T("Annulla"))
             b.setObjectName("ghost")
             b.clicked.connect(lambda: (self.canceled.emit(), self.close()))
             row.addWidget(b)
@@ -496,13 +496,13 @@ def _info_card(title, body):
 
 
 # Avviso antitruffa: nel benvenuto, sotto ID e password e nella finestra «Accetta / Rifiuta»
-ANTITRUFFA = ("Non dare mai ID e password a chi ti chiama o ti scrive dicendo di essere un tecnico, la banca o "
-              "la polizia. Usa tk-desk solo con persone che conosci.")
+ANTITRUFFA = (T("Non dare mai ID e password a chi ti chiama o ti scrive dicendo di essere un tecnico, la banca o "
+              "la polizia. Usa tk-desk solo con persone che conosci."))
 
 
 def righe_benvenuto(nome):
     """Righe di tk-desk nella finestra di benvenuto comune (una sola finestra al primo avvio)."""
-    nome = html.escape(nome or "questo computer")
+    nome = html.escape(nome or T("questo computer"))
     return [
         "<b style='color:#fbbf24'>" + T("Attenzione alle truffe.") + "</b> " + ANTITRUFFA + " "
         + T("A ogni collegamento decidi tu con «Accetta» o «Rifiuta»."),

@@ -68,7 +68,7 @@ def data_dir():
     return path
 
 
-# dove installa tk-desk lo ZIP «Installa» scaricato dal sito (vedi tk_installa.py): %LOCALAPPDATA%\\Programs\\tk-desk\\Dati
+# dove installa tk-desk lo ZIP «Installa» scaricato dal sito (vedi tk_installa.py): %LOCALAPPDATA%\Programs\tk-desk\Dati
 DATI_SITO = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "Programs", APP_TITLE, "Dati")
 _NON_COPIARE = {"aperto.lock", "mostra.richiesta", "in-arrivo", "crash.log", "diagnosi.log", "update-test.log"}
 
@@ -438,7 +438,7 @@ def avvio_automatico(acceso=None):
         if acceso:
             bundle = mac_bundle_path()
             if not bundle:
-                raise RuntimeError("disponibile solo con tk-desk installato in Applicazioni")
+                raise RuntimeError(T("disponibile solo con tk-desk installato in Applicazioni"))
             os.makedirs(os.path.dirname(plist), exist_ok=True)
             with open(plist, "w", encoding="utf-8") as fh:
                 fh.write(f"""<?xml version="1.0" encoding="UTF-8"?>
@@ -452,12 +452,11 @@ def avvio_automatico(acceso=None):
         elif os.path.isfile(plist):
             os.remove(plist)
         return acceso
-    raise RuntimeError("non disponibile su questo sistema")
+    raise RuntimeError(T("non disponibile su questo sistema"))
 
 
 # Microsoft Store: l'avvio con Windows è dichiarato nel pacchetto (windows.startupTask, spento finché non lo accendi)
 ID_AVVIO_STORE = "TkDeskAvvio"
-APP_AVVIO_WINDOWS = "ms-settings:startupapps"
 
 
 def _attendi(operazione):
@@ -547,7 +546,7 @@ def comandi_bloccati():
 
 def _avvio_linux(acceso):
     return tk_linux.avvio_automatico(LINUX_DESKTOP_ID, APP_TITLE,
-                                     "Accesso non presidiato di tk-desk (resta vicino all'orologio)", acceso,
+                                     T("Accesso non presidiato di tk-desk (resta vicino all'orologio)"), acceso,
                                      "--in-sottofondo")
 
 
@@ -555,9 +554,9 @@ def installa_menu_linux():
     """Linux: voce «tk-desk» nel menu delle applicazioni con l'icona; se l'avvio automatico è acceso lo si
     riallinea al file AppImage (spostato o aggiornato con un nome nuovo)."""
     icona = os.path.join(getattr(sys, "_MEIPASS", APP_ROOT), "assets", "tk-desk-512.png")
-    fatto = tk_linux.installa_menu(LINUX_DESKTOP_ID, APP_TITLE, "Assistenza remota: schermo, mouse, tastiera, file e "
-                                   "chat (TecnikGeek)", "Network;RemoteAccess;", icona,
-                                   nome_generico="Assistenza remota", parole="assistenza;remoto;desktop;controllo;")
+    fatto = tk_linux.installa_menu(LINUX_DESKTOP_ID, APP_TITLE, T("Assistenza remota: schermo, mouse, tastiera, file e "
+                                   "chat (TecnikGeek)"), "Network;RemoteAccess;", icona,
+                                   nome_generico=T("Assistenza remota"), parole="assistenza;remoto;desktop;controllo;")
     if _avvio_linux(None):
         _avvio_linux(True)
     return fatto
@@ -688,7 +687,7 @@ class Veglia:
                 self._proc = subprocess.Popen(["/usr/bin/caffeinate", "-d", "-i", "-s"],
                                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             elif IS_LINUX and self._dbus is None:
-                self._dbus = tk_linux.inibisci(APP_TITLE, "Assistenza remota in corso")
+                self._dbus = tk_linux.inibisci(APP_TITLE, T("Assistenza remota in corso"))
             self.sveglia()
         except Exception:
             pass

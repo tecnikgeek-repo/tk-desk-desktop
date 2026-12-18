@@ -14,6 +14,9 @@ from importlib import metadata
 ROOT = os.path.dirname(os.path.abspath(__file__))
 # quello che tk-desk importa; il resto (shiboken6, aioice, cryptography…) viene dalle dipendenze
 RADICI = ["pyside6-essentials", "certifi", "aiortc", "mss", "pynput", "numpy", "sounddevice"]
+# solo nel pacchetto per il Microsoft Store (avvio con Windows)
+RADICI_STORE = ["winrt-runtime", "winrt-windows-applicationmodel", "winrt-windows-applicationmodel-activation",
+                "winrt-windows-foundation"]
 # solo nel pacchetto per Linux: portachiavi e portali (D-Bus), pynput con X11
 RADICI_LINUX = ["secretstorage", "jeepney", "python-xlib"]
 # librerie native prese dai pacchetti Ubuntu (apt-get download, vedi linux/build_linux.sh): cartella
@@ -63,7 +66,7 @@ def _marcatore_ok(req):
 
 def distribuzioni(linux=False):
     """Le distribuzioni installate raggiungibili dalle RADICI (dipendenze comprese)."""
-    viste, coda, fuori = {}, list(RADICI) + (RADICI_LINUX if linux else []), []
+    viste, coda, fuori = {}, list(RADICI) + (RADICI_LINUX if linux else RADICI_STORE if "--store" in sys.argv else []), []
     while coda:
         n = coda.pop(0)
         if n in viste:

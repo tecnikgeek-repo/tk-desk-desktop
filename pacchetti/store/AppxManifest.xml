@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+         xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap uap5 uap10 rescap">
+  <Identity Name="@NOME@" Publisher="@EDITORE@" Version="@VERSIONE@" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>@TITOLO@</DisplayName>
+    <PublisherDisplayName>@EDITORE_VISIBILE@</PublisherDisplayName>
+    <Logo>Store\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-US" />
+    <Resource Language="fr-FR" />
+    <Resource Language="es-ES" />
+    <Resource Language="ru-RU" />
+    <Resource Language="zh-CN" />
+    <Resource Language="it-IT" />
+  </Resources>
+  <Applications>
+    <Application Id="TkDesk" Executable="tk-desk.exe"
+                 uap10:RuntimeBehavior="packagedClassicApp" uap10:TrustLevel="mediumIL">
+      <uap:VisualElements DisplayName="@TITOLO@" Description="ms-resource:Descrizione"
+                          BackgroundColor="transparent" Square150x150Logo="Store\Square150x150Logo.png" Square44x44Logo="Store\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Store\Wide310x150Logo.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <!-- avvio con Windows: spento finché non lo si accende dal programma (Accesso non presidiato) -->
+        <uap5:Extension Category="windows.startupTask" Executable="tk-desk.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap5:StartupTask TaskId="TkDeskAvvio" Enabled="false" DisplayName="@TITOLO@" />
+        </uap5:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <!-- collegamento diretto fra i due computer (WebRTC): chi è controllato riceve la connessione, da internet o in rete locale -->
+    <Capability Name="internetClientServer" />
+    <Capability Name="privateNetworkClientServer" />
+    <rescap:Capability Name="runFullTrust" />
+    <!-- chiamata vocale -->
+    <DeviceCapability Name="microphone" />
+  </Capabilities>
+</Package>
