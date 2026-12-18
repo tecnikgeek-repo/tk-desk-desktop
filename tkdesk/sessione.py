@@ -44,6 +44,7 @@ import secrets
 import threading
 import time
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 
 from PySide6.QtCore import QObject, Signal
 
@@ -252,6 +253,9 @@ class Motore:
         self.su_principale = sys.platform == "darwin" and esecutore is None
         self.loop = asyncio.new_event_loop()
         self._ice, self._ice_quando = [], 0.0
+        # mouse e tastiera uno alla volta, nell'ordine in cui arrivano: con più thread le lettere scritte in fretta
+        # (e i clic) si sorpassavano
+        self._fila_comandi = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tk-desk-comandi")
         self._thread = threading.Thread(target=self._gira, name="tk-desk-motore", daemon=True)
         _alza_bitrate()
 
@@ -757,9 +761,8 @@ class Motore:
             if sess.esecutore is None:
                 self.s.comando.emit(d, dict(sess.sorgente.attuale))
                 return
-            sess.esecutore.schermo = sess.sorgente.attuale
             try:
-                await self._in_thread(sess.esecutore.esegui, d)
+                await self.loop.run_in_executor(self._fila_comandi, self._esegui_comando, sess, d)
             except Exception as exc:
                 print("tk-desk: comando non eseguito:", exc)
         elif t == "schermo":
@@ -778,6 +781,12 @@ class Motore:
             self.s.registrazione_remota.emit(sess.chiave, bool(d.get("on")))
         elif t == "fine":
             await self._chiudi(sess, "chiusa dall'altro computer", avvisa=False)
+
+    @staticmethod
+    def _esegui_comando(sess, d):
+        if not sess.chiusa:      # sessione finita mentre aspettava in fila: non deve restare premuto niente
+            sess.esecutore.schermo = sess.sorgente.attuale
+            sess.esecutore.esegui(d)
 
     # ───────────────────────────────────────── lato di chi CONTROLLA
     def connetti(self, id_remoto, password, chiave_salvata=""):
@@ -1037,7 +1046,7 @@ class Motore:
                 if sess.esecutore is None:
                     self.s.comando.emit({"t": "rilascia"}, {})
                 else:
-                    sess.esecutore.rilascia_tutto()
+                    await self.loop.run_in_executor(self._fila_comandi, sess.esecutore.rilascia_tutto)
                 sess.sorgente.chiudi()
             except Exception:
                 pass
