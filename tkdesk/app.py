@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 
 from tkdesk import APP_TITLE, URL_SORGENTE, VERSION, centralino as ce, lingua, pro, updater, util
 from tkdesk.comandi import da_evento_tasto
+from tkdesk.lingua import N, T
 from tkdesk.kit import (
     ACCENT, ACCENT_2, ACCENT_L, ANTITRUFFA, GRAY_200, GRAY_300, GRAY_400, GRAY_500, GREEN, NAVY, NAVY_2, NAVY_3, RED,
     STYLE, Card, DownloadThread, TkDialog, TkProgress, UpdateDialog, Worker, ic, mini_btn, render_icon,
@@ -97,13 +98,13 @@ class Chat(QFrame):
         t = self.campo.text().strip()
         if t:
             self.invia.emit(t)
-            self.aggiungi("Tu", t)
+            self.aggiungi(T("Tu"), t, mio=True)
             self.campo.clear()
 
-    def aggiungi(self, chi, testo):
+    def aggiungi(self, chi, testo, mio=False):
         import html
         ora = time.strftime("%H:%M")
-        col = ACCENT if chi == "Tu" else NAVY
+        col = ACCENT if mio else NAVY
         self.log.append(f'<span style="color:{GRAY_500};font-size:11px">{ora}</span> '
                         f'<b style="color:{col}">{html.escape(chi)}</b><br>{html.escape(testo)}<br>')
 
@@ -337,7 +338,7 @@ class Sessione(QMainWindow):
 
     def stato_chiamata(self, testo):
         if testo.startswith("avviso:"):
-            self._avviso(testo[7:])
+            self._avviso(T(testo[7:]))     # l'altro computer manda i suoi avvisi in italiano
             return
         if testo == "schermi":
             self._schermi(self.m.info(self.chiave))
@@ -354,11 +355,11 @@ class Sessione(QMainWindow):
         sistema = {"windows": "Windows", "macos": "macOS", "linux": "Linux"}.get(info.get("piattaforma"), "")
         self.sotto.setText(f"ID {ce.formatta_id(self.id_remoto)}" + (f" · {sistema}" if sistema else ""))
         self._schermi(info)
-        manca = [n for k, n in (("accesso", "Accessibilità (mouse e tastiera)"), ("schermo", "Registrazione schermo"))
+        manca = [n for k, n in (("accesso", T("Accessibilità (mouse e tastiera)")), ("schermo", T("Registrazione schermo")))
                  if (info.get("permessi") or {}).get(k) is False]
         if manca:
-            self._avviso("Sull'altro computer manca il permesso " + " e ".join(manca)
-                         + ": chi è davanti deve concederlo (tk-desk gli mostra come).")
+            self._avviso(T("Sull'altro computer manca il permesso {0}: chi è davanti deve concederlo (tk-desk gli "
+                           "mostra come).", " + ".join(manca)))
         self.video.messaggio = "In attesa dello schermo…"
         self.video.setFocus()
         self.p.ricorda_recente(self.id_remoto, nome)
@@ -441,7 +442,7 @@ class Sessione(QMainWindow):
         self.b_voce.style().unpolish(self.b_voce)
         self.b_voce.style().polish(self.b_voce)
         if stato == "attiva":
-            self.stato.setText("Chiamata vocale attiva." + (f" Attenzione: {avviso}" if avviso else ""))
+            self.stato.setText(T("Chiamata vocale attiva.") + (" " + T("Attenzione: {0}", avviso) if avviso else ""))
         elif stato == "rifiutata":
             self.stato.setText("L'altra persona non ha accettato la chiamata.")
         elif stato == "chiusa":
@@ -663,7 +664,7 @@ class ConfermaAccesso(TkDialog):
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
         self.setModal(False)
         self.deciso = False
-        chi = f"Il computer {ce.formatta_id(id_)}" + (f" («{nome}»)" if nome else "")
+        chi = T("Il computer {0}", ce.formatta_id(id_)) + (f" («{nome}»)" if nome else "")
         self.head(ic("alert", "#fbbf24", 40).pixmap(44, 44), "Richiesta di controllo",
                   "Qualcuno ha scritto il tuo ID e la tua password monouso.")
         t = QLabel(f"{chi} vuole controllare questo computer: vedrà lo schermo e userà mouse e tastiera.")
@@ -765,7 +766,7 @@ class PermessiMac(TkDialog):
             card = QFrame(objectName="acard")
             cl = QVBoxLayout(card)
             cl.setContentsMargins(16, 12, 16, 12)
-            cl.addWidget(QLabel(titolo + ("  ·  CONCESSO" if concesso else ""), objectName="atitle"))
+            cl.addWidget(QLabel(titolo + ("  ·  " + T("CONCESSO") if concesso else ""), objectName="atitle"))
             lab = QLabel("Tutto OK: tk-desk ha questo permesso." if concesso else testo)
             lab.setWordWrap(True)
             cl.addWidget(lab)
@@ -819,7 +820,7 @@ def _ripristina_e_riavvia(dlg):
     from tkdesk.util import mac_ripristina_permessi
     errore = mac_ripristina_permessi()
     if errore:
-        dlg.err.setText("Non sono riuscito a togliere le voci vecchie: toglile tu con «−» nelle Impostazioni. " + errore)
+        dlg.err.setText(T("Non sono riuscito a togliere le voci vecchie: toglile tu con «−» nelle Impostazioni.") + " " + errore)
         return
     dlg.err.setText("")
     scelta = tk_choice(dlg, "Permessi richiesti", "Concedi a tk-desk «Registrazione schermo» e «Accessibilità» nelle "
@@ -877,10 +878,10 @@ class NonPresidiato(TkDialog):
         self.err = QLabel("", objectName="err")
         self.err.setWordWrap(True)
         self.body.addWidget(self.err)
-        stato = "attiva" if win.motore.ha_password_fissa() else "non impostata"
+        stato = T("Password fissa: attiva.") if win.motore.ha_password_fissa() else T("Password fissa: non impostata.")
         if win.motore.ha_password_fissa() and not win.motore._chiave_fissa():
-            stato = "non leggibile su questo computer: scrivila di nuovo qui sopra"
-        info = QLabel(f"Password fissa: {stato}.")
+            stato = T("Password fissa: non leggibile su questo computer, scrivila di nuovo qui sopra.")
+        info = QLabel(stato)
         info.setObjectName("asub")
         info.setWordWrap(True)
         self.body.addWidget(info)
@@ -920,7 +921,9 @@ class NonPresidiato(TkDialog):
             if self.avvio.isEnabled() and self.avvio.isChecked() != avvio_automatico():
                 avvio_automatico(self.avvio.isChecked())
         except Exception as exc:
-            self.err.setText(f"Non riesco a impostare l'avvio con il computer: {exc}")
+            print("tk-desk: avvio con il computer:", repr(exc))
+            self.err.setText(T("Non riesco a impostare l'avvio con il computer: {0}", exc) if isinstance(exc, RuntimeError)
+                             else T("Non riesco a impostare l'avvio con il computer."))
             return
         self.win.aggiorna_stato()
         self.accept()
@@ -1001,7 +1004,7 @@ class Rubrica(TkDialog):
             t = QLabel(v.get("nome") or ce.formatta_id(v["id"]))
             t.setStyleSheet("font-weight:800;")
             col.addWidget(t)
-            s = QLabel(ce.formatta_id(v["id"]) + (" · password salvata" if v.get("chiave") else ""))
+            s = QLabel(ce.formatta_id(v["id"]) + (" · " + T("password salvata") if v.get("chiave") else ""))
             s.setObjectName("asub")
             col.addWidget(s)
             h.addLayout(col, 1)
@@ -1263,7 +1266,7 @@ class Principale(QMainWindow):
         self.b_imp = text_btn("key", "Accesso non presidiato", self._non_presidiato,
                               tip="Password fissa e avvio con il computer")
         self.b_conf = text_btn("gear", "Impostazioni", self._impostazioni,
-                               tip="Nome del computer, appunti condivisi, statistiche")
+                               tip="Nome del computer, appunti condivisi, statistiche, lingua")
         hl.addWidget(self.b_rubrica)
         hl.addWidget(self.b_imp)
         hl.addWidget(self.b_conf)
@@ -1387,8 +1390,8 @@ class Principale(QMainWindow):
 
     def aggiorna_stato(self):
         if self.motore.ha_password_fissa():
-            extra = " · parte con il computer" if self._avvio() else ""
-            self.lab_np.setText(f"Accesso non presidiato attivo (password fissa){extra}.")
+            self.lab_np.setText(T("Accesso non presidiato attivo (password fissa) · parte con il computer.") if self._avvio()
+                                else T("Accesso non presidiato attivo (password fissa)."))
         else:
             self.lab_np.setText("")
 
@@ -1410,7 +1413,7 @@ class Principale(QMainWindow):
             vuoto.setObjectName("hint")
             self.recenti.addWidget(vuoto)
         for v in voci:
-            b = QPushButton(f"{v.get('nome') or 'Computer'}   ·   {ce.formatta_id(v['id'])}")
+            b = QPushButton(f"{v.get('nome') or T('Computer')}   ·   {ce.formatta_id(v['id'])}")
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.setStyleSheet("text-align:left; padding-left:14px;")
             b.clicked.connect(lambda _=False, x=v: (self.campo_id.setText(ce.formatta_id(x["id"])), self.campo_pw.setFocus()))
@@ -1487,9 +1490,10 @@ class Principale(QMainWindow):
     def _tentativi(self, n, blocco):
         testo = f"Attenzione: {n} password sbagliate di fila."
         if n > 3:
-            testo += " La password monouso è cambiata."
+            testo += " " + T("La password monouso è cambiata.")
         if blocco:
-            testo += f" Nuovi tentativi bloccati per {blocco // 60} minut{'o' if blocco < 120 else 'i'}."
+            testo += " " + (T("Nuovi tentativi bloccati per 1 minuto.") if blocco < 120
+                            else T("Nuovi tentativi bloccati per {0} minuti.", blocco // 60))
         self.lab_tent.setText(testo)
         self.lab_tent.show()
 
@@ -1503,8 +1507,8 @@ class Principale(QMainWindow):
         da_sessione = chiave in self.sessioni
         chi = self.sessioni[chiave].titolo.text() if da_sessione else "Chi ti assiste"
         from tkdesk.sessione import e_programma
-        testo = (f"{chi} vuole mandarti «{nome}» ({human_size(int(totale or 0))}).\n\n"
-                 + ("ATTENZIONE: è un PROGRAMMA. Se lo apri può fare qualsiasi cosa sul computer.\n\n"
+        testo = (T("{0} vuole mandarti «{1}» ({2}).", chi, nome, human_size(int(totale or 0))) + "\n\n"
+                 + (T("ATTENZIONE: è un PROGRAMMA. Se lo apri può fare qualsiasi cosa sul computer.") + "\n\n"
                     if e_programma(nome) else "")
                  + "Accettalo solo se lo aspettavi. Non aprire programmi o documenti ricevuti da chi non conosci: "
                  "possono rubarti dati e password.")
@@ -1513,6 +1517,7 @@ class Principale(QMainWindow):
         self.motore.accetta_file(chiave, fid, scelta == 1)
 
     def _file_rifiutato(self, chiave, nome, motivo):
+        motivo = T(motivo)
         testo = f"«{nome}» non è passato: {motivo}." if nome else f"File non passato: {motivo}."
         if chiave in self.sessioni:
             self.sessioni[chiave]._avviso(testo)
@@ -1527,7 +1532,7 @@ class Principale(QMainWindow):
                 if not getattr(self, "_avvisato_accesso", False):
                     self._avvisato_accesso = True
                     for id_ in self.motore.sessioni_entrata():
-                        self.motore.avviso(id_, "Sul Mac manca il permesso Accessibilità: mouse e tastiera non arrivano.")
+                        self.motore.avviso(id_, N("Sul Mac manca il permesso Accessibilità: mouse e tastiera non arrivano."))
                     QTimer.singleShot(0, lambda: self._permessi_mac(True))
                 return
             self._accesso_ok = True
@@ -1552,7 +1557,7 @@ class Principale(QMainWindow):
                 except Exception:
                     pass
                 for id_ in self.motore.sessioni_entrata():
-                    self.motore.avviso(id_, f"Il mouse non funziona sull'altro computer: {exc}")
+                    self.motore.avviso(id_, N("Mouse e tastiera non funzionano sull'altro computer."))
 
     def _a(self, chiave, metodo, *args):
         w = self.sessioni.get(chiave)

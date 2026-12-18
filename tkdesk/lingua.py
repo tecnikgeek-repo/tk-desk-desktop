@@ -34,7 +34,7 @@ def scelta(impostazioni=None):
         impostazioni = Settings()
     v = impostazioni.value("lingua", "")
     if v != "auto" and v not in CODICI:
-        v = "it" if impostazioni.data else "auto"
+        v = "it" if getattr(impostazioni, "data", impostazioni) else "auto"
         impostazioni.setValue("lingua", v)
     return v
 
@@ -82,6 +82,11 @@ def T(testo, *valori):
     if LINGUA != "it":
         testo = cerca(testo, _TESTI) or testo
     return testo.format(*valori) if valori else testo
+
+
+def N(testo):
+    """Testo da tradurre più tardi: agli altri computer va in italiano, lo traduce con T() chi lo mostra."""
+    return testo
 
 
 def in_lingua(testo, codice):

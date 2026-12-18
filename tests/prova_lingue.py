@@ -43,7 +43,7 @@ for f in sorted(glob.glob(os.path.join(ROOT, "tkdesk", "*.py"))):
         albero = ast.parse(fh.read())
     for x in ast.walk(albero):
         nome = getattr(getattr(x, "func", None), "id", getattr(getattr(x, "func", None), "attr", ""))
-        if not isinstance(x, ast.Call) or nome not in ("T", "in_lingua") or not x.args:
+        if not isinstance(x, ast.Call) or nome not in ("T", "N", "in_lingua") or not x.args:
             continue
         testo = x.args[0]
         dove = f"{os.path.basename(f)}:{x.lineno}"

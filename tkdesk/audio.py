@@ -14,6 +14,8 @@ import time
 
 import numpy as np
 
+from tkdesk.lingua import T
+
 RATE = 48000
 CAMPIONI = 960          # 20 ms a 48 kHz
 MAX_RITARDO = RATE // 4  # oltre 250 ms in coda si butta il vecchio: meglio un salto che una voce in ritardo
@@ -65,7 +67,8 @@ class Audio:
             prepara_portaudio()
             import sounddevice as sd
         except Exception as exc:
-            return f"audio non disponibile ({exc})"
+            print("tk-desk: audio:", repr(exc))
+            return T("audio non disponibile")
         errori = []
         for tipo in ("input", "output"):
             stream = None
@@ -83,7 +86,9 @@ class Audio:
                     stream = None
                     err = exc
             if stream is None:
-                errori.append(("microfono" if tipo == "input" else "altoparlanti") + f": {err}")
+                print("tk-desk: audio:", tipo, repr(err))
+                errori.append(T("il microfono non è disponibile") if tipo == "input"
+                              else T("gli altoparlanti non sono disponibili"))
             elif tipo == "input":
                 self._mic, self._rate_mic = stream, rate
             else:

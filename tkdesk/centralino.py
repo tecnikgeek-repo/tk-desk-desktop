@@ -18,6 +18,7 @@ import urllib.error
 import urllib.request
 
 from tkdesk import VERSION
+from tkdesk.lingua import LINGUA, T
 
 SERVER = os.environ.get("TKDESK_SERVER", "https://pietrodefilippis.it/wp-json/tk-license/v1/desk")
 PROTOCOLLO = 3               # SPAKE2: il centralino rifiuta chi ne dichiara uno più vecchio
@@ -130,7 +131,7 @@ class Centralino:
         if not isinstance(risposta, dict):
             raise ErroreCentralino("Risposta del server non valida.", "risposta")
         if not risposta.get("ok"):
-            raise ErroreCentralino(risposta.get("message") or "Errore del server.", risposta.get("code", ""))
+            raise ErroreCentralino((risposta.get("message") if LINGUA == "it" else "") or T("Errore del server."), risposta.get("code", ""))
         return risposta
 
     def registra(self):

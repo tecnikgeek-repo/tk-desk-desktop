@@ -28,6 +28,8 @@ import time
 
 import numpy as np
 
+from tkdesk.lingua import N
+
 PORTALE = "org.freedesktop.portal.Desktop"
 PERCORSO = "/org/freedesktop/portal/desktop"
 FPS = 25
@@ -434,8 +436,8 @@ class SorgenteWayland:
             token = leggi_token()
             p.prepara(token, self.comandi)
             if not token:
-                self._avvisa(self.al_problema, "Sull'altro computer chi è davanti deve consentire la condivisione "
-                                               "dello schermo nella finestra del sistema.")
+                self._avvisa(self.al_problema, N("Sull'altro computer chi è davanti deve consentire la condivisione "
+                                                 "dello schermo nella finestra del sistema."))
             p.avvia()
             salva_token(p.restore_token)
             if self._chiusa:
@@ -451,8 +453,8 @@ class SorgenteWayland:
             self.pronta = True
             self._avvisa(self.al_cambio)
             if self.comandi and not p.remoto:
-                self._avvisa(self.al_problema, "Su questo Linux il sistema permette solo di vedere lo schermo: "
-                                               "mouse e tastiera non arrivano.")
+                self._avvisa(self.al_problema, N("Su questo Linux il sistema permette solo di vedere lo schermo: "
+                                                 "mouse e tastiera non arrivano."))
         except Exception as exc:
             self.errore = str(exc) if isinstance(exc, ErrorePortale) else f"{exc.__class__.__name__}: {exc}"
             self._avvisa(self.al_problema, f"Schermo dell'altro computer non disponibile: {self.errore}.")
@@ -494,7 +496,7 @@ class SorgenteWayland:
         else:
             if not lettore.vivo() and not getattr(self, "_fermo_segnalato", False):
                 self._fermo_segnalato = True
-                self._avvisa(self.al_problema, "Chi è davanti ha fermato la condivisione dello schermo.")
+                self._avvisa(self.al_problema, N("Chi è davanti ha fermato la condivisione dello schermo."))
             f.set_result(img)
         return f
 

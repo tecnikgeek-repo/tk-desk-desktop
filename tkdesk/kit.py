@@ -9,6 +9,8 @@ from PySide6.QtWidgets import (QDialog, QFrame, QGraphicsDropShadowEffect, QHBox
                                QPushButton, QVBoxLayout)
 
 from tkdesk import APP_TITLE, VERSION, updater
+from tkdesk.lingua import T
+from tkdesk.store import da_store
 
 NAVY = "#0f172a"
 NAVY_2 = "#1e293b"
@@ -410,8 +412,8 @@ class UpdateDialog(TkDialog):
         super().__init__(parent, 460)
         self.choice = "later"
         self.head(render_icon(56), f"È disponibile {APP_TITLE} {manifest['version']}",
-                  f"Stai usando la versione {VERSION}" +
-                  (f" · pubblicata il {manifest['date']}" if manifest.get("date") else ""))
+                  T("Stai usando la versione {0}", VERSION) +
+                  (" · " + T("pubblicata il {0}", manifest["date"]) if manifest.get("date") else ""))
         notes = manifest.get("notes") or []
         if isinstance(notes, str):
             notes = [notes]
@@ -502,11 +504,14 @@ def righe_benvenuto(nome):
     """Righe di tk-desk nella finestra di benvenuto comune (una sola finestra al primo avvio)."""
     nome = html.escape(nome or "questo computer")
     return [
-        f"<b style='color:#fbbf24'>Attenzione alle truffe.</b> {ANTITRUFFA} A ogni collegamento decidi tu con "
-        "«Accetta» o «Rifiuta».",
-        f"<b>Cosa va in rete.</b> Il centralino su pietrodefilippis.it (codice casuale e nome «{nome}», lo cambi "
-        "nelle Impostazioni), i server STUN di Google per il collegamento diretto e il controllo degli "
-        "aggiornamenti. Schermo, file e chat vanno diretti e cifrati da un computer all'altro.",
+        "<b style='color:#fbbf24'>" + T("Attenzione alle truffe.") + "</b> " + ANTITRUFFA + " "
+        + T("A ogni collegamento decidi tu con «Accetta» o «Rifiuta»."),
+        "<b>" + T("Cosa va in rete.") + "</b> " + (
+            T("Il centralino su pietrodefilippis.it (codice casuale e nome «{0}», lo cambi nelle Impostazioni) e i server "
+              "STUN di Google per il collegamento diretto.", nome) if da_store() else
+            T("Il centralino su pietrodefilippis.it (codice casuale e nome «{0}», lo cambi nelle Impostazioni), i server "
+              "STUN di Google per il collegamento diretto e il controllo degli aggiornamenti.", nome))
+        + " " + T("Schermo, file e chat vanno cifrati da un computer all'altro."),
     ]
 
 

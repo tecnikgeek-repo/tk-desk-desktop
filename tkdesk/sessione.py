@@ -51,6 +51,7 @@ from tkdesk import VERSION, centralino as ce, util
 from tkdesk import audio as au
 from tkdesk import pake
 from tkdesk.comandi import Esecutore
+from tkdesk.lingua import N, T
 
 # STUN di Google: dice a ogni computer il suo indirizzo pubblico, per il collegamento diretto (vedi Leggimi)
 STUN = ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"]
@@ -717,9 +718,9 @@ class Motore:
                 if ora != bloccati:
                     bloccati = ora
                     self._manda(sess, {"t": "avviso", "s": {
-                        "elevata": T("Sull'altro computer c'è in primo piano una finestra aperta come amministratore: "
+                        "elevata": N("Sull'altro computer c'è in primo piano una finestra aperta come amministratore: "
                                      "da questa versione di tk-desk non si può controllare."),
-                        "protetto": T("Sull'altro computer Windows chiede una conferma (Controllo dell'account "
+                        "protetto": N("Sull'altro computer Windows chiede una conferma (Controllo dell'account "
                                       "utente) o è bloccato: deve rispondere chi è davanti."),
                     }.get(ora, "")})
             try:
@@ -885,8 +886,8 @@ class Motore:
             except (TypeError, ValueError):
                 minuti = 1
             motivi = {"password": "Password sbagliata.",
-                      "bloccato": f"Troppe password sbagliate: il computer non accetta tentativi per {minuti} "
-                                  f"minut{'o' if minuti == 1 else 'i'}.",
+                      "bloccato": T("Troppe password sbagliate: il computer non accetta tentativi per 1 minuto.") if minuti == 1
+                      else T("Troppe password sbagliate: il computer non accetta tentativi per {0} minuti.", minuti),
                       "interrotta": INTERROTTA,
                       "occupato": "Quel computer è già in una sessione con qualcun altro.",
                       "rifiutato": "L'altra persona non ha accettato il collegamento (o non ha risposto in 30 secondi).",
@@ -1055,7 +1056,7 @@ class Motore:
         nome = os.path.basename(percorso)
         totale = os.path.getsize(percorso)
         if totale > util.LIMITE_FILE:
-            self.s.file_rifiutato.emit(chiave, nome, "è più grande di 2 GB")
+            self.s.file_rifiutato.emit(chiave, nome, N("è più grande di 2 GB"))
             return
         fid = secrets.token_hex(4)
         self._manda(s, {"t": "file", "id": fid, "n": nome, "size": totale})
@@ -1093,8 +1094,8 @@ class Motore:
                 return
             if totale < 0 or totale > util.LIMITE_FILE:
                 sess.file_scartati.add(fid)
-                self._manda(sess, {"t": "file-no", "id": fid, "n": nome, "motivo": "più grande di 2 GB"})
-                self.s.file_rifiutato.emit(sess.chiave, nome, "è più grande di 2 GB")
+                self._manda(sess, {"t": "file-no", "id": fid, "n": nome, "motivo": N("più grande di 2 GB")})
+                self.s.file_rifiutato.emit(sess.chiave, nome, N("è più grande di 2 GB"))
                 return
             # finché chi è davanti non accetta, il file resta nella cartella di attesa (non sulla Scrivania)
             attesa = os.path.join(util.cartella_in_arrivo(), secrets.token_hex(8) + ".part")
@@ -1114,7 +1115,7 @@ class Motore:
             return
         voce[4] += len(dati) - 8
         if voce[4] > voce[3]:                       # più dati di quelli annunciati: si butta tutto
-            self._scarta_file(sess, fid, motivo="dimensione sbagliata")
+            self._scarta_file(sess, fid, motivo=N("dimensione sbagliata"))
             return
         voce[0].write(dati[8:])
         if voce[4] == voce[3] or voce[4] % (PEZZO_FILE * 32) == 0:
@@ -1153,11 +1154,11 @@ class Motore:
             util.segna_come_scaricato(percorso)
         except OSError as exc:
             _diagnosi(f"file «{voce[2]}» non salvato: {exc!r}")
-            self.s.file_rifiutato.emit(sess.chiave, voce[2], f"non riesco a salvarlo ({exc})")
+            self.s.file_rifiutato.emit(sess.chiave, voce[2], N("non riesco a salvarlo sulla Scrivania"))
             return
         self.s.file_ricevuto.emit(sess.chiave, percorso)
 
-    def _scarta_file(self, sess, fid, avvisa=True, motivo="rifiutato"):
+    def _scarta_file(self, sess, fid, avvisa=True, motivo=N("rifiutato")):
         voce = sess.file_in.pop(fid, None)
         sess.file_scartati.add(fid)
         if not voce:
