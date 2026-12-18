@@ -393,6 +393,13 @@ TESTI = {
         'Компьютер {0}',
         '电脑 {0}',
     ),
+    'Il computer {0} («{1}»)': (
+        'Computer {0} (“{1}”)',
+        "L'ordinateur {0} («\xa0{1}\xa0»)",
+        'El ordenador {0} («{1}»)',
+        'Компьютер {0} («{1}»)',
+        '电脑 {0}（“{1}”）',
+    ),
     'Richiesta di controllo': (
         'Control request',
         'Demande de contrôle',
@@ -983,7 +990,7 @@ TESTI = {
     ),
     'ID del computer (9 cifre)': (
         'Computer ID (9 digits)',
-        "ID de l'ordinateur (9 chiffres)",
+        'ID (9 chiffres)',
         'ID del ordenador (9 cifras)',
         'ID компьютера (9 цифр)',
         '电脑 ID（9 位数字）',

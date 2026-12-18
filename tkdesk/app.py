@@ -663,7 +663,7 @@ class ConfermaAccesso(TkDialog):
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
         self.setModal(False)
         self.deciso = False
-        chi = T("Il computer {0}", ce.formatta_id(id_)) + (f" («{nome}»)" if nome else "")
+        chi = T("Il computer {0} («{1}»)", ce.formatta_id(id_), nome) if nome else T("Il computer {0}", ce.formatta_id(id_))
         self.head(ic("alert", "#fbbf24", 40).pixmap(44, 44), T("Richiesta di controllo"),
                   T("Qualcuno ha scritto il tuo ID e la tua password monouso."))
         t = QLabel(T("{0} vuole controllare questo computer: vedrà lo schermo e userà mouse e tastiera.", chi))
@@ -1056,6 +1056,19 @@ class Rubrica(TkDialog):
                                  "scrivila qui."))
 
 
+class Tendina(QComboBox):
+    """Elenco a discesa delle finestre scure, con la freccia (il foglio di stile toglie quella di Qt)."""
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        from PySide6.QtGui import QPen
+        p.setPen(QPen(QColor("#cbd5e1"), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        x, y = self.width() - 20, self.height() / 2 - 2
+        p.drawPolyline([QPointF(x - 5, y), QPointF(x, y + 5), QPointF(x + 5, y)])
+
+
 class Impostazioni(TkDialog):
     """Nome del computer, appunti condivisi, statistiche, accesso non presidiato (Mac e Linux: cancella tutto)."""
 
@@ -1099,7 +1112,7 @@ class Impostazioni(TkDialog):
         c3 = QVBoxLayout(card3)
         c3.setContentsMargins(16, 12, 16, 12)
         c3.addWidget(QLabel(T("LINGUA"), objectName="atitle"))
-        self.lingua = QComboBox()
+        self.lingua = Tendina()
         self.codici = ["auto"] + [c for c, _ in lingua.LINGUE]    # italiano sempre per ultimo
         self.lingua.addItem(T("Automatica (lingua di Windows)") if IS_WIN else T("Automatica (lingua del sistema)"))
         for _, nome in lingua.LINGUE:
@@ -1412,7 +1425,8 @@ class Principale(QMainWindow):
             vuoto.setObjectName("hint")
             self.recenti.addWidget(vuoto)
         for v in voci:
-            b = QPushButton(f"{v.get('nome') or T('Computer')}   ·   {ce.formatta_id(v['id'])}")
+            nome = (v.get("nome") or T("Computer")).replace("&", "&&")   # «&» da sola sottolinea la lettera dopo
+            b = QPushButton(f"{nome}   ·   {ce.formatta_id(v['id'])}")
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.setStyleSheet("text-align:left; padding-left:14px;")
             b.clicked.connect(lambda _=False, x=v: (self.campo_id.setText(ce.formatta_id(x["id"])), self.campo_pw.setFocus()))
