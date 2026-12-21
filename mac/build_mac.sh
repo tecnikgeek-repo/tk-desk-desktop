@@ -28,6 +28,7 @@ QT_QPA_PLATFORM=offscreen python tests/test_finestre.py
 
 echo "== icona"
 python tools_make_icon.py --iconset
+QT_QPA_PLATFORM=offscreen python mac/margine_icona.py assets/tk-desk.iconset
 iconutil -c icns assets/tk-desk.iconset -o assets/tk-desk.icns
 
 echo "== app"
