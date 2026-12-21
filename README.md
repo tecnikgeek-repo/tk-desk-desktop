@@ -9,7 +9,7 @@
 
 <br><br>
 
-<a href="COPYING"><img alt="Licenza AGPL-3.0" src="https://img.shields.io/badge/licenza-AGPL--3.0-16a34a?style=for-the-badge"></a> <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%C2%B7%2011-0078D4?style=for-the-badge&logo=windows&logoColor=white"> <img alt="macOS" src="https://img.shields.io/badge/macOS-Intel%20%C2%B7%20Apple%20Silicon-111111?style=for-the-badge&logo=apple&logoColor=white"> <img alt="Linux" src="https://img.shields.io/badge/Linux-Ubuntu%2022.04%2B-E95420?style=for-the-badge&logo=linux&logoColor=white"> <img alt="Versione" src="https://img.shields.io/github/v/tag/tecnikgeek-repo/tk-desk-desktop?label=versione&style=for-the-badge&color=059669"> <img alt="Zero pubblicità" src="https://img.shields.io/badge/pubblicit%C3%A0-zero-0f172a?style=for-the-badge">
+<a href="COPYING"><img alt="Licenza AGPL-3.0" src="https://img.shields.io/badge/licenza-AGPL--3.0-16a34a?style=for-the-badge"></a> <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%C2%B7%2011-0078D4?style=for-the-badge&logo=windows&logoColor=white"> <img alt="macOS" src="https://img.shields.io/badge/macOS-Intel%20%C2%B7%20Apple%20Silicon-111111?style=for-the-badge&logo=apple&logoColor=white"> <img alt="Linux" src="https://img.shields.io/badge/Linux-Ubuntu%20e%20Debian-E95420?style=for-the-badge&logo=linux&logoColor=white"> <img alt="Versione" src="https://img.shields.io/github/v/tag/tecnikgeek-repo/tk-desk-desktop?label=versione&style=for-the-badge&color=059669"> <img alt="Zero pubblicità" src="https://img.shields.io/badge/pubblicit%C3%A0-zero-0f172a?style=for-the-badge">
 
 <br>
 
@@ -109,7 +109,7 @@ pubblicati dall'autore.
   5. Chiudi e riapri tk-desk: i permessi valgono dalla riapertura.
 
   tk-desk mostra questi passaggi da solo al primo avvio, con i pulsanti che aprono la voce giusta; la finestra si ritrova in *Impostazioni* → *Permessi del Mac*. Se dopo un aggiornamento tk-desk risulta acceso ma mouse e tastiera non vanno, lì c'è **Ripristina i permessi**.
-- **Linux** (Ubuntu 22.04 o più recente, Debian 12 o più recente, 64 bit) — scarica il pacchetto `.deb` e aprilo con un doppio clic: App Center lo installa (oppure `sudo apt install ./tk-desk-*-amd64.deb`) e tk-desk compare nel menu delle applicazioni.
+- **Linux** (Ubuntu 22.04 o più recente, Debian 12 o più recente, 64 bit) — scarica il file `.deb` e aprilo con un doppio clic: si apre App Center, premi «Installa» (da Terminale: `sudo apt install ./nome-del-file.deb`). Il programma si aggiorna da solo e chiede la password del computer per installare la versione nuova.
 
 Gli aggiornamenti arrivano da soli: quando esce una versione nuova il programma te lo propone.
 
