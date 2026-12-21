@@ -22,7 +22,7 @@ $PY -m venv .venv-linux
 # shellcheck disable=SC1091
 source .venv-linux/bin/activate
 python -m pip install --quiet --upgrade pip
-python -m pip install --quiet "pyside6-essentials==6.11.*" certifi pyinstaller aiortc mss numpy sounddevice \
+python -m pip install --quiet "pyside6-essentials==6.11.*" certifi pyinstaller "aiortc<1.18" mss numpy sounddevice \
     secretstorage jeepney python-xlib six
 # pynput senza evdev (serve solo al suo modo «uinput», che vorrebbe i permessi di amministratore e non usiamo)
 python -m pip install --quiet --no-deps pynput

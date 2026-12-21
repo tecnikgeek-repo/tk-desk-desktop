@@ -14,7 +14,7 @@ $PY -m venv .venv-mac
 # shellcheck disable=SC1091
 source .venv-mac/bin/activate
 python -m pip install --quiet --upgrade pip
-python -m pip install --quiet "pyside6-essentials==6.11.*" certifi pyinstaller aiortc mss pynput numpy sounddevice
+python -m pip install --quiet "pyside6-essentials==6.11.*" certifi pyinstaller "aiortc<1.18" mss pynput numpy sounddevice
 # Mac Intel: dalla 49 cryptography non ha più il pacchetto pronto (si compila contro l'OpenSSL di Homebrew e nel .app
 # finisce la libssl di Python, più vecchia: «Symbol not found: _SSL_get0_group_name»). La 48 universal2 ha OpenSSL dentro.
 # Stesso rimedio di tk-ftp.
