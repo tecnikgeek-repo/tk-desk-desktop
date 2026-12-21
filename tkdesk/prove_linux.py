@@ -1,4 +1,4 @@
-"""Prove di tk-desk su Linux da riga di comando (dal file AppImage o dai sorgenti). Scrivono sul Terminale e
+"""Prove di tk-desk su Linux da riga di comando (dal programma installato, /usr/bin/tk-desk, o dai sorgenti). Scrivono sul Terminale e
 ritornano 0 se tutto va bene.
 
   --prova-portale              cosa offre questo Linux (sessione, portali, GStreamer, PortAudio, portachiavi) e una

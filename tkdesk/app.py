@@ -1128,8 +1128,8 @@ class Impostazioni(TkDialog):
     def _cancella(self):
         if IS_LINUX:
             testo = ("Tolgo l'avvio automatico, la password fissa, la rubrica, le impostazioni, i dati di tk-desk e la "
-                     "voce nel menu delle applicazioni da questo computer, poi chiudo tk-desk. Per finire cancella il "
-                     "file AppImage di tk-desk.")
+                     "voce nel menu delle applicazioni da questo computer, poi chiudo tk-desk. Per finire togli tk-desk "
+                     "da App Center («Installate» → tk-desk → «Rimuovi»).")
         else:
             testo = ("Tolgo l'avvio automatico, la password fissa, la rubrica, le impostazioni e i dati di tk-desk da "
                      "questo Mac, poi chiudo tk-desk. Per finire trascina tk-desk dalle Applicazioni al Cestino.")
@@ -1767,7 +1767,7 @@ class Principale(QMainWindow):
     def ensure_shortcut(self):
         from tkdesk.util import APP_ROOT, ensure_folder_shortcut
         if IS_LINUX and is_installed():
-            # voce nel menu delle applicazioni con l'icona (si corregge da sola se il file AppImage è stato spostato)
+            # voce nel menu delle applicazioni con l'icona (punta al programma installato, /usr/bin/tk-desk col .deb)
             def menu():
                 try:
                     util.installa_menu_linux()
@@ -1976,7 +1976,7 @@ def _selftest(app, settings, shot):
     if IS_LINUX:
         from tkdesk.portale import e_wayland, gst_launch
         scrivi("linux: sessione", os.environ.get("XDG_SESSION_TYPE", "?"), "| wayland:", e_wayland(),
-               "| gst-launch:", gst_launch() or "no", "| AppImage:", is_installed())
+               "| gst-launch:", gst_launch() or "no", "| installato:", is_installed())
     try:
         import HIServices
         import Quartz

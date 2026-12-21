@@ -23,7 +23,7 @@ def mac_bundle_path():
 
 def is_installed():
     """True se gira dal pacchetto portatile (Windows: cartella «app» con il Python incluso; Mac: bundle .app;
-    Linux: file AppImage)."""
+    Linux: pacchetto .deb in /usr/lib/tk-desk, o il vecchio file AppImage)."""
     if IS_MAC:
         return bool(getattr(sys, "frozen", False) and mac_bundle_path())
     if IS_LINUX:
@@ -235,7 +235,7 @@ def segna_come_scaricato(percorso):
 
 def cartella_licenze():
     """Testi delle licenze del pacchetto: Windows app\\licenze (accanto a run.py), Mac Contents/Resources/licenze,
-    Linux _internal/licenze dentro l'AppImage; da sorgente la cartella licenze del progetto."""
+    Linux _internal/licenze in /usr/lib/tk-desk; da sorgente la cartella licenze del progetto."""
     candidati = [os.path.join(APP_ROOT, "licenze")]
     if getattr(sys, "_MEIPASS", ""):
         candidati.append(os.path.join(sys._MEIPASS, "licenze"))
@@ -383,7 +383,7 @@ def videos_dir():
 def avvio_automatico(acceso=None):
     """Avvio insieme al computer (accesso non presidiato). Senza argomento dice se è attivo.
     Windows: collegamento nella cartella Esecuzione automatica; Mac: LaunchAgent nell'utente;
-    Linux: ~/.config/autostart/tk-desk.desktop che avvia il file AppImage."""
+    Linux: ~/.config/autostart/tk-desk.desktop che avvia il programma installato (/usr/bin/tk-desk)."""
     if IS_LINUX:
         return _avvio_linux(acceso)
     if IS_WIN:
@@ -428,7 +428,7 @@ def _avvio_linux(acceso):
 
 def installa_menu_linux():
     """Linux: voce «tk-desk» nel menu delle applicazioni con l'icona; se l'avvio automatico è acceso lo si
-    riallinea al file AppImage (spostato o aggiornato con un nome nuovo)."""
+    riallinea al programma installato (/usr/bin/tk-desk col .deb)."""
     icona = os.path.join(getattr(sys, "_MEIPASS", APP_ROOT), "assets", "tk-desk-512.png")
     fatto = tk_linux.installa_menu(LINUX_DESKTOP_ID, APP_TITLE, "Assistenza remota: schermo, mouse, tastiera, file e "
                                    "chat (TecnikGeek)", "Network;RemoteAccess;", icona,

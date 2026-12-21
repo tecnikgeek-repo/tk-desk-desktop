@@ -109,7 +109,7 @@ pubblicati dall'autore.
   5. Chiudi e riapri tk-desk: i permessi valgono dalla riapertura.
 
   tk-desk mostra questi passaggi da solo al primo avvio, con i pulsanti che aprono la voce giusta; la finestra si ritrova in *Impostazioni* → *Permessi del Mac*. Se dopo un aggiornamento tk-desk risulta acceso ma mouse e tastiera non vanno, lì c'è **Ripristina i permessi**.
-- **Linux** (Ubuntu 22.04 o più recente, 64 bit) — scarica il file `.AppImage`, rendilo avviabile (*Proprietà → Esegui come programma*) e aprilo: si aggiunge da solo al menu delle applicazioni.
+- **Linux** (Ubuntu 22.04 o più recente, Debian 12 o più recente, 64 bit) — scarica il pacchetto `.deb` e aprilo con un doppio clic: App Center lo installa (oppure `sudo apt install ./tk-desk-*-amd64.deb`) e tk-desk compare nel menu delle applicazioni.
 
 Gli aggiornamenti arrivano da soli: quando esce una versione nuova il programma te lo propone.
 

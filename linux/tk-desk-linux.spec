@@ -1,5 +1,5 @@
 # -*- mode: python -*-
-# PyInstaller: crea la cartella «dist/tk-desk» per Linux, poi build_linux.sh la mette nell'AppImage.
+# PyInstaller: crea la cartella «dist/tk-desk» per Linux, poi build_linux.sh la mette nel pacchetto .deb (crea_deb.sh).
 # Uso: pyinstaller --noconfirm --clean linux/tk-desk-linux.spec
 import glob
 import os

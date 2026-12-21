@@ -193,14 +193,11 @@ def prepara(dest, mac=False, linux=False):
         righe.append("PyInstaller (programma di avvio dentro l'app) | — | GPL-2.0-or-later con eccezione per il "
                      "programma di avvio | https://github.com/pyinstaller/pyinstaller")
     if linux:
-        righe.append("appimagetool (runtime AppImage all'inizio del file) | — | MIT | "
-                     "https://github.com/AppImage/appimagetool e https://github.com/AppImage/type2-runtime")
         righe += ["", "Usati dal sistema e NON inclusi: xdg-desktop-portal (schermo, mouse e tastiera con Wayland), "
                       "GStreamer con il modulo PipeWire (fotogrammi dello schermo), il portachiavi (Secret Service)."]
     if linux:
-        righe += ["", "Le librerie Qt sono dentro il file AppImage (si estrae con «tk-desk-….AppImage "
-                      "--appimage-extract», cartella usr/lib/tk-desk/_internal) e restano file separati: si possono "
-                      "sostituire con una versione compatibile (LGPL-3.0, sezione 4)."]
+        righe += ["", "Le librerie Qt sono installate dal pacchetto .deb nella cartella /usr/lib/tk-desk/_internal e "
+                      "restano file separati: si possono sostituire con una versione compatibile (LGPL-3.0, sezione 4)."]
     else:
         righe += ["", "Le librerie Qt restano file separati: si possono sostituire con una versione compatibile "
                       "(LGPL-3.0, sezione 4)."]
