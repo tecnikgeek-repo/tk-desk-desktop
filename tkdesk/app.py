@@ -1164,6 +1164,7 @@ class Principale(QMainWindow):
         self._conferme = {}          # richiesta → finestra «Accetta / Rifiuta»
         self._rete = False           # centralino e aggiornamenti partono solo dopo il benvenuto
         self._primo_fatto = False
+        self._store_proposto = 0.0   # quando è stato proposto il passaggio allo Store (niente doppioni)
         self.setWindowTitle(APP_TITLE)
         self.setWindowIcon(QIcon(render_icon(128)))
         self.setMinimumSize(760, 590)      # sotto, l'ID e la password verrebbero tagliati
@@ -1196,7 +1197,63 @@ class Principale(QMainWindow):
             print("tk-desk: benvenuto non mostrato:", exc)
         self.settings.setValue("welcome_ok", True)
         self.avvia_rete()
+        self.proponi_store()
         pro.invito(self)
+
+    # ---- passaggio al Microsoft Store (solo la copia per Windows scaricata dal sito, installata o portatile)
+    def _passaggio_store(self):
+        """True se c'è il passaggio allo Store da proporre: mai nella versione di sviluppo, mai su Mac e Linux."""
+        if not IS_WIN or not is_installed():
+            return False
+        from tkdesk import tk_passa_store
+        return tk_passa_store.da_proporre(self.settings)
+
+    def proponi_store(self):
+        """Solo a finestra aperta: partito in sottofondo (avvio con il computer), compare quando la si apre."""
+        if self.uscita or not self.isVisible() or not self._passaggio_store():
+            return
+        from tkdesk import tk_passa_store
+        from tkdesk.disinstalla import installata
+        if time.time() - self._store_proposto < 30 or \
+                any(d.isVisible() for d in self.findChildren(tk_passa_store.FinestraPassaggio)):
+            return
+        self._store_proposto = time.time()
+        tk_passa_store.proponi(self, self.settings, nome="tk-desk", id_store="9N49L4SXBQ08", app_id="TkDesk",
+                               colore=ACCENT, disinstalla=self._togli_per_lo_store, portatile=not installata(),
+                               prima_di_uscire=self._prima_dello_store)
+
+    def _prima_dello_store(self):
+        """Prima del passaggio: avvisa se ci sono collegamenti aperti e se l'avvio con il computer va riacceso; i dati
+        di una copia portatile (o installata altrove) vanno dove la versione dello Store li riprende."""
+        if self.sessioni or self.motore.controllo_in_corso():
+            testo = ("Per passare allo Store tk-desk si chiude: i collegamenti aperti adesso si interrompono. "
+                     "Se stai aiutando qualcuno o ti stanno aiutando, finisci prima e poi premi di nuovo «Passa allo Store».")
+            if tk_choice(self, "Collegamenti aperti", testo, [("Annulla", "ghost"), ("Continua", "accent")],
+                         "warn") != 1:
+                return False
+        if self._avvio():
+            tk_info(self, "Avvio con il computer",
+                    "Nella versione dello Store l'avvio con il computer parte spento: dopo il passaggio riaccendilo "
+                    "da «Accesso non presidiato». La password fissa resta quella di adesso.")
+        from tkdesk.disinstalla import porta_i_dati
+        porta_i_dati()
+        return True
+
+    def _togli_per_lo_store(self):
+        """La versione dello Store è aperta: si chiude tutto e questa copia si toglie (i dati restano)."""
+        from tkdesk.disinstalla import togli_in_silenzio
+        self.uscita = True
+        for w in list(self.sessioni.values()):
+            w.close()
+        try:
+            self.motore.ferma()
+            self.veglia.spegni()
+        except Exception:
+            pass
+        self.barra.close()
+        if self.tray:
+            self.tray.hide()
+        togli_in_silenzio()
 
     def avvia_rete(self):
         """Centralino (ID e chiamate), statistiche col consenso e controllo degli aggiornamenti."""
@@ -1210,7 +1267,10 @@ class Principale(QMainWindow):
                 lic.avvia()     # il segnale del giorno parte solo se l'utente ha detto sì
             except Exception:
                 pass
-        QTimer.singleShot(2500, lambda: self.check_updates(False))
+        # tk-desk è nel Microsoft Store: la copia per Windows scaricata dal sito propone di passarci (poi si toglie da
+        # sola); senza passaggio da proporre, controllo degli aggiornamenti dal sito
+        if not self._passaggio_store():
+            QTimer.singleShot(2500, lambda: self.check_updates(False))
         QTimer.singleShot(1500, self.ensure_shortcut)
 
     # ---- costruzione
@@ -1758,6 +1818,8 @@ class Principale(QMainWindow):
         self.activateWindow()
         if not self._primo_fatto:     # partito in sottofondo senza aver ancora visto il benvenuto
             QTimer.singleShot(300, self.primo_avvio)
+        else:
+            QTimer.singleShot(300, self.proponi_store)
 
     def _esci(self):
         self.uscita = True
