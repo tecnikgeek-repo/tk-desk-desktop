@@ -70,6 +70,17 @@ def run(fase, cartella):
         import sounddevice
         return len(sounddevice.query_hostapis()) > 0
     prova("audio", audio)
+
+    def icona():
+        from tkdesk import tk_icona_store
+        if not tk_icona_store.id_app():
+            return False
+        percorso = tk_icona_store.crea("tk-desk-prova", "prova")
+        esiste = os.path.isfile(percorso)
+        if esiste:
+            os.remove(percorso)
+        return esiste
+    prova("icona_store", icona)
     prova("comandi_bloccati", util.comandi_bloccati)
     with open(os.path.join(cartella, fase + ".json"), "w", encoding="utf-8") as fh:
         json.dump(esito, fh, ensure_ascii=False, indent=1)

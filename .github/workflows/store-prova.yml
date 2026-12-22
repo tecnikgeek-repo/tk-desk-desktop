@@ -96,7 +96,7 @@ jobs:
           Add-AppxPackage $m[1].FullName
           $b = Prova dopo
           $no = @()
-          foreach ($k in 'da_store','nome_dal_sito','scrive_dati','cifra','avvio_dal_sito','avvio_con_windows','certificati','mouse_e_tastiera','audio') { if ($a.$k -ne $true) { $no += "prima: $k" } }
+          foreach ($k in 'da_store','nome_dal_sito','scrive_dati','cifra','avvio_dal_sito','avvio_con_windows','certificati','mouse_e_tastiera','audio','icona_store') { if ($a.$k -ne $true) { $no += "prima: $k" } }
           foreach ($k in 'da_store','nome_dal_sito','dati_conservati','certificati') { if ($b.$k -ne $true) { $no += "dopo: $k" } }
           if ("$($a.schermo)" -match 'ERRORE') { $no += 'schermo' }
           if ((Get-Content "$D\sessione.txt" -Raw) -notmatch '^ok') { $no += 'sessione' }

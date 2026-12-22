@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QPushButton, QScrollArea, QSizePolicy, QSystemTrayIcon, QTextEdit, QVBoxLayout, QWidget,
 )
 
+from tkdesk import tk_icona_store
 from tkdesk import APP_TITLE, URL_SORGENTE, VERSION, centralino as ce, lingua, pro, updater, util
 from tkdesk.comandi import da_evento_tasto
 from tkdesk.lingua import N, T
@@ -1182,6 +1183,10 @@ class Impostazioni(TkDialog):
 
 
 # ───────────────────────────────────────────── finestra principale
+ICONA_STORE = "tk-desk"
+ICONA_STORE_DESCRIZIONE = "tk-desk - Assistenza remota semplice e sicura"
+
+
 class Principale(QMainWindow):
     def __init__(self, settings, motore):
         super().__init__()
@@ -1837,9 +1842,17 @@ class Principale(QMainWindow):
             dati=[(T("Impostazioni e rubrica"), util.data_dir(), T("Password fissa e rubrica sono cifrate su questo computer."))],
             url_sorgente=URL_SORGENTE, cartella_licenze=util.cartella_licenze(),
             su_aggiornamenti=None if da_store() else lambda: self.check_updates(True),
-            su_icona_desktop=self._icona_desktop if util.IS_WIN and not da_store() else None, altrove=(T("C'è anche per Android e iPhone"), "https://pietrodefilippis.it/app/"), parent=self)
+            su_icona_desktop=self._icona_desktop if util.IS_WIN else None, altrove=(T("C'è anche per Android e iPhone"), "https://pietrodefilippis.it/app/"), parent=self)
 
     def _icona_desktop(self):
+        if da_store():
+            try:
+                tk_icona_store.crea(ICONA_STORE, ICONA_STORE_DESCRIZIONE)
+            except OSError:
+                tk_warn(self, APP_TITLE, T("Non riesco a creare l'icona sul Desktop: riprova, oppure apri il programma dal menu Start."))
+                return
+            tk_info(self, APP_TITLE, T("Icona creata sul Desktop."), "ok")
+            return
         try:
             path = util.create_desktop_shortcut()
         except Exception as exc:
@@ -2170,6 +2183,8 @@ def main():
         if gia_visto and motore.ha_password_fissa():
             win.avvia_rete()   # accesso non presidiato: subito, anche se il benvenuto nuovo aspetta qualcuno davanti
         QTimer.singleShot(300, win.primo_avvio)   # nessuna rete prima della risposta al benvenuto
+        if da_store():   # Store: icona sul desktop una volta sola, solo all'avvio normale (mai all'avvio con Windows)
+            QTimer.singleShot(3000, lambda: tk_icona_store.primo_avvio(ICONA_STORE, ICONA_STORE_DESCRIZIONE))
     if IS_MAC:
         QTimer.singleShot(2500, lambda: win._permessi_mac(False))
     sys.exit(app.exec())
