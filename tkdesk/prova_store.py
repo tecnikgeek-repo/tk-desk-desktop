@@ -33,12 +33,23 @@ def run(fase, cartella):
     else:
         prova("dati_conservati", lambda: s.value("prova_store", "") == "àèìòù")
 
+    if fase == "prima":
+        # il workflow lascia anche il segno del passaggio allo Store con l'avvio con il computer acceso:
+        # prendendo i dati del sito, la versione dello Store lo riaccende da sola (in un thread)
+        def avvio_dal_sito():
+            import time
+            for _ in range(30):
+                if util.avvio_automatico():
+                    return True
+                time.sleep(0.5)
+            return False
+        prova("avvio_dal_sito", avvio_dal_sito)
+
     def avvio():
-        prima = util.avvio_automatico()
         acceso = util.avvio_automatico(True)
         letto = util.avvio_automatico()
         util.avvio_automatico(False)
-        return [prima, acceso, letto, util.avvio_automatico()] == [False, True, True, False]
+        return [acceso, letto, util.avvio_automatico()] == [True, True, False]
     prova("avvio_con_windows", avvio)
     prova("aperto_da_windows", util.avviato_da_windows)
     prova("certificati", lambda: len(centralino._contesto().get_ca_certs()) > 50)

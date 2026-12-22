@@ -70,7 +70,10 @@ def data_dir():
 
 # dove installa tk-desk lo ZIP «Installa» scaricato dal sito (vedi tk_installa.py): %LOCALAPPDATA%\Programs\tk-desk\Dati
 DATI_SITO = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "Programs", APP_TITLE, "Dati")
-_NON_COPIARE = {"aperto.lock", "mostra.richiesta", "in-arrivo", "crash.log", "diagnosi.log", "update-test.log"}
+_NON_COPIARE = {"aperto.lock", "mostra.richiesta", "in-arrivo", "crash.log", "diagnosi.log", "update-test.log",
+                "avvio-con-windows.segno"}
+# lasciato dalla versione del sito quando passa allo Store con l'avvio con il computer acceso (tk_passa_store)
+SEGNO_AVVIO = "avvio-con-windows.segno"
 
 
 def _dati_dal_sito(path):
@@ -93,6 +96,26 @@ def _dati_dal_sito(path):
                 shutil.copy2(da, os.path.join(path, nome))
     except OSError as exc:
         print("tk-desk: dati della versione del sito non copiati:", exc)
+        return
+    _riprendi_avvio_dal_sito()
+
+
+def _riprendi_avvio_dal_sito():
+    """Chi usava la versione del sito con l'avvio con il computer acceso (accesso non presidiato) lo ritrova acceso:
+    segno lasciato dal passaggio allo Store, oppure il collegamento in Esecuzione automatica ancora presente.
+    In un thread a parte: l'operazione di Windows (StartupTask) è asincrona e qui siamo ancora all'avvio."""
+    lnk = os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Start Menu", "Programs", "Startup",
+                       f"{APP_TITLE}.lnk")
+    if not (os.path.isfile(os.path.join(DATI_SITO, SEGNO_AVVIO)) or os.path.isfile(lnk)):
+        return
+    import threading
+
+    def accendi():
+        try:
+            _avvio_store(True)
+        except Exception as exc:   # noqa: BLE001
+            print("tk-desk: avvio con il computer non riacceso:", exc)
+    threading.Thread(target=accendi, daemon=True, name="avvio-dal-sito").start()
 
 
 def log_dir():

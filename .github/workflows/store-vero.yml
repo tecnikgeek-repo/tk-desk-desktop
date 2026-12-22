@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: '3.13' }
-      - run: pip install "pyside6-essentials==6.12.*" aiortc mss pynput numpy sounddevice certifi nuitka winrt-runtime winrt-Windows.ApplicationModel winrt-Windows.ApplicationModel.Activation winrt-Windows.Foundation
+      - run: pip install "pyside6-essentials==6.12.*" "aiortc<1.18" mss pynput numpy sounddevice certifi nuitka winrt-runtime winrt-Windows.ApplicationModel winrt-Windows.ApplicationModel.Activation winrt-Windows.Foundation
       - name: Controllo delle traduzioni
         run: python tests/prova_lingue.py
       - name: Compilazione con Nuitka

@@ -1,6 +1,6 @@
 """Windows: compila tk-desk con Nuitka in una cartella (compilato/tk-desk/tk-desk.exe), base del pacchetto per lo Store.
 
-    python -m pip install nuitka "pyside6-essentials==6.12.*" aiortc mss pynput numpy sounddevice certifi \
+    python -m pip install nuitka "pyside6-essentials==6.12.*" "aiortc<1.18" mss pynput numpy sounddevice certifi \
         winrt-runtime winrt-Windows.ApplicationModel winrt-Windows.ApplicationModel.Activation winrt-Windows.Foundation
     python pacchetti/nuitka/fai_nuitka.py
 """
