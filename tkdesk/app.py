@@ -1231,12 +1231,11 @@ class Principale(QMainWindow):
             if tk_choice(self, "Collegamenti aperti", testo, [("Annulla", "ghost"), ("Continua", "accent")],
                          "warn") != 1:
                 return False
-        if self._avvio():
-            tk_info(self, "Avvio con il computer",
-                    "Nella versione dello Store l'avvio con il computer parte spento: dopo il passaggio riaccendilo "
-                    "da «Accesso non presidiato». La password fissa resta quella di adesso.")
-        from tkdesk.disinstalla import porta_i_dati
+        from tkdesk.disinstalla import porta_i_dati, segna_avvio
         porta_i_dati()
+        # avvio con il computer acceso (accesso non presidiato): lo segno nei dati, la versione dello Store lo
+        # riaccende da sola al primo avvio (ramo store, util._dati_dal_sito)
+        segna_avvio(self._avvio())
         return True
 
     def _togli_per_lo_store(self):

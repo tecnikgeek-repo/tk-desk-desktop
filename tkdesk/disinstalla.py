@@ -60,6 +60,24 @@ def porta_i_dati():
         print("tk-desk: dati non copiati per la versione dello Store:", exc)
 
 
+# segno lasciato nei dati: la versione dello Store, quando li riprende, riaccende l'avvio con il computer
+SEGNO_AVVIO = "avvio-con-windows.segno"
+
+
+def segna_avvio(acceso):
+    """Prima del passaggio: se l'avvio con il computer è acceso lo segna dove la versione dello Store riprende i dati."""
+    segno = os.path.join(DATI_SITO, SEGNO_AVVIO)
+    try:
+        if acceso:
+            os.makedirs(DATI_SITO, exist_ok=True)
+            with open(segno, "w", encoding="utf-8") as fh:
+                fh.write("1")
+        elif os.path.isfile(segno):
+            os.remove(segno)
+    except OSError as exc:
+        print("tk-desk: avvio con il computer non segnato per la versione dello Store:", exc)
+
+
 def _cartella_speciale(csidl):
     import ctypes
     buf = ctypes.create_unicode_buffer(260)
