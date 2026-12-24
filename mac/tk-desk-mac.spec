@@ -26,7 +26,9 @@ a = Analysis(
 
 # componenti Qt non usati da un'app a widget
 DROP = ("QtQuick", "QtQml", "QtVirtualKeyboard", "QtPdf", "libqpdf", "QtWebEngine", "Qt3D", "QtMultimedia",
-        "QtNetwork", "QtOpenGL")
+        "QtNetwork", "QtOpenGL",
+        # X11 di Homebrew, preso dal runner Intel per la parte Linux di mss: sul Mac non serve e vuole macOS 14
+        "libX11", "libxcb", "libXau", "libXdmcp")
 a.binaries = [b for b in a.binaries if not any(k in b[0] for k in DROP)]
 a.datas = [d for d in a.datas if not any(k in d[0] for k in DROP)]
 
@@ -45,6 +47,7 @@ app = BUNDLE(
         "CFBundleShortVersionString": VERSION,
         "CFBundleVersion": VERSION,
         "NSHighResolutionCapable": True,
+        "LSMinimumSystemVersion": "12.0",  # controllato da controlla_macos_minimo.py
         # app in italiano: senza, macOS usa l'inglese per le sue parti (menu dell'app, Servizi, finestre di sistema)
         "CFBundleDevelopmentRegion": "it",
         "CFBundleLocalizations": ["it"],

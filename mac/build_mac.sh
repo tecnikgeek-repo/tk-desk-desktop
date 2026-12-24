@@ -14,7 +14,15 @@ $PY -m venv .venv-mac
 # shellcheck disable=SC1091
 source .venv-mac/bin/activate
 python -m pip install --quiet --upgrade pip
-python -m pip install --quiet "pyside6-essentials==6.11.*" certifi pyinstaller "aiortc<1.18" mss pynput numpy sounddevice
+# macOS 12 in su: sul runner (macOS 15) pip sceglie da solo i pacchetti per i Mac nuovi (Qt 6.11 vuole macOS 13+,
+# av per chip Apple e numpy macOS 14+). Qui si fissano gli ultimi che vanno anche su macOS 12.
+AV="av"; NUMPY_PIATTAFORMA="macosx_10_13_x86_64"
+if [ "$ARCH" = "arm64" ]; then AV="av==14.2.0"; NUMPY_PIATTAFORMA="macosx_11_0_arm64"; fi
+python -m pip install --quiet "pyside6-essentials==6.9.3" certifi pyinstaller "aiortc<1.18" "$AV" mss pynput numpy sounddevice
+NUMPY="$(python -c 'import numpy; print(numpy.__version__)')"
+RUOTE="$(mktemp -d)"
+python -m pip download --quiet --no-deps --only-binary=:all: --platform "$NUMPY_PIATTAFORMA" --python-version 3.13 -d "$RUOTE" "numpy==$NUMPY"
+python -m pip install --quiet --force-reinstall --no-deps "$RUOTE"/numpy-*.whl
 # Mac Intel: dalla 49 cryptography non ha più il pacchetto pronto (si compila contro l'OpenSSL di Homebrew e nel .app
 # finisce la libssl di Python, più vecchia: «Symbol not found: _SSL_get0_group_name»). La 48 universal2 ha OpenSSL dentro.
 # Stesso rimedio di tk-ftp.
@@ -39,6 +47,8 @@ python tools_licenze.py build/licenze --mac
 pyinstaller --noconfirm --clean mac/tk-desk-mac.spec
 [ -f "dist/tk-desk.app/Contents/Resources/licenze/COPYING-AGPL-3.0.txt" ] || { echo "LICENZE NON INCLUSE NELL'APP"; exit 1; }
 APP="dist/tk-desk.app"
+echo "== macOS minimo di ogni libreria"
+python mac/controlla_macos_minimo.py "$APP"
 # Firma STABILE (stesso certificato nostro a ogni versione, segreto MAC_CERT_P12 su GitHub): il Mac lega i permessi
 # (Registrazione schermo, Accessibilità, Microfono) alla firma; con la firma «ad-hoc» ogni versione è un programma
 # nuovo e i permessi andavano ridati a ogni aggiornamento. Senza segreto (o se non riesce) resta l'ad-hoc.
