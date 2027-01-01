@@ -88,15 +88,15 @@ def main():
 
     def impostazioni():
         d = finestre.Impostazioni(win)
-        assert not d.appunti.isChecked(), "appunti condivisi spenti di default"
+        assert d.appunti.isChecked(), "copia e incolla acceso di default (decide chi è davanti a ogni sessione)"
         d.nome.setText("Ufficio Rossi")
-        d.appunti.setChecked(True)
+        d.appunti.setChecked(False)
         d._salva()
-        assert settings.value("nome_computer") == "Ufficio Rossi" and settings.value("appunti") is True
+        assert settings.value("nome_computer") == "Ufficio Rossi" and settings.value("copia_incolla") is False
         from tkdesk import centralino as ce
         assert ce.nome_computer(settings) == "Ufficio Rossi"
-        settings["appunti"] = False
-    prova("Impostazioni: nome del computer, appunti (spenti di default), statistiche", impostazioni)
+        settings["copia_incolla"] = True
+    prova("Impostazioni: nome del computer, copia e incolla, statistiche", impostazioni)
 
     def bloccato():
         motore._entrate["123456789"] = object()     # qualcuno sta controllando questo computer

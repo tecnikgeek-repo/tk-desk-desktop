@@ -14,13 +14,16 @@ from PySide6.QtWidgets import (
 
 from tkdesk import tk_icona_store
 from tkdesk import APP_TITLE, URL_SORGENTE, VERSION, centralino as ce, lingua, pro, updater, util
-from tkdesk.comandi import da_evento_tasto
+from tkdesk.appunti import CopiaIncolla
+from tkdesk.comandi import MODIFICATORI, da_evento_tasto
+from tkdesk.guida import AmministratoreWindows, AppuntiMac, CondivisioneLinux, PermessiMac
 from tkdesk.lingua import N, T
 from tkdesk.kit import (
     ACCENT, ACCENT_2, ACCENT_L, ANTITRUFFA, GRAY_200, GRAY_300, GRAY_400, GRAY_500, GREEN, NAVY, NAVY_2, NAVY_3, RED,
     STYLE, Card, DownloadThread, TkDialog, TkProgress, UpdateDialog, Worker, ic, mini_btn, render_icon,
     righe_benvenuto, shadow, text_btn, tk_choice, tk_info, tk_warn,
 )
+from tkdesk.passante import Passante
 from tkdesk.sessione import ATTESA_CONFERMA, Motore
 from tkdesk.store import da_store
 from tkdesk.tk_licenza_qt import dentro_lo_schermo, testata_compatta
@@ -57,6 +60,12 @@ QFrame#bannercard {{ background:{NAVY}; border-radius:16px; border:1px solid {NA
 QLabel#bannertxt {{ color:#fff; font-weight:700; }}
 QLabel#recpill {{ background:{RED}; color:#fff; border-radius:9px; padding:2px 8px; font-size:11px; font-weight:800; }}
 QLabel#truffa {{ background:#fef3c7; color:#92400e; border-radius:10px; padding:8px 10px; font-size:12px; font-weight:600; }}
+QMenu#tkmenu {{ background:{NAVY_2}; color:#fff; border:1px solid {NAVY_3}; padding:6px; }}
+QMenu#tkmenu::item {{ padding:8px 18px 8px 30px; border-radius:6px; }}
+QMenu#tkmenu::item:selected {{ background:{ACCENT}; }}
+QMenu#tkmenu::indicator {{ width:16px; height:16px; left:8px; }}
+QPushButton::menu-indicator {{ image:none; width:0; }}
+QDialog#tk QCheckBox {{ color:#e2e8f0; }}
 QLabel#tentativi {{ color:{RED}; font-size:12px; font-weight:700; }}
 """
 
@@ -66,6 +75,31 @@ def pill(testo, colore):
     lab.setObjectName("pill")
     lab.setStyleSheet(f"background:{colore};")
     return lab
+
+
+def file_trascinati(e):
+    """File e cartelle di un trascinamento."""
+    return [u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile() and os.path.exists(u.toLocalFile())]
+
+
+def menu_file(bottone, manda, genitore=None):
+    """Menu «File… / Cartella…» su un pulsante; `manda` riceve l'elenco dei percorsi."""
+    m = QMenu(bottone)
+    m.setObjectName("tkmenu")
+
+    def file():
+        scelti, _ = QFileDialog.getOpenFileNames(genitore, T("File da mandare all'altro computer"))
+        if scelti:
+            manda(scelti)
+
+    def cartella():
+        scelta = QFileDialog.getExistingDirectory(genitore, T("Cartella da mandare all'altro computer"))
+        if scelta:
+            manda([scelta])
+    m.addAction(QAction(T("File…"), m, triggered=file))
+    m.addAction(QAction(T("Cartella…"), m, triggered=cartella))
+    bottone.setMenu(m)
+    return m
 
 
 def copia(testo):
@@ -115,6 +149,7 @@ class Video(QWidget):
     """Mostra lo schermo dell'altro computer e manda mouse e tastiera."""
     comando = Signal(dict)
     file_trascinati = Signal(list)
+    lasciato = Signal()
 
     def __init__(self):
         super().__init__()
@@ -174,7 +209,7 @@ class Video(QWidget):
             f.setBold(True)
             p.setFont(f)
             p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
-                       T("Rilascia qui: i file vanno sulla Scrivania dell'altro computer"))
+                       T("Rilascia qui: file e cartelle vanno sulla Scrivania dell'altro computer"))
         if self.messaggio:
             p.setPen(QColor("#e2e8f0"))
             f = QFont(self.font())
@@ -233,6 +268,10 @@ class Video(QWidget):
         if m:
             self.comando.emit(m)
 
+    def focusOutEvent(self, e):
+        self.lasciato.emit()      # Alt+Tab o clic altrove: Ctrl, Alt e Maiusc non devono restare premuti di là
+        super().focusOutEvent(e)
+
     def focusNextPrevChild(self, _):
         return False  # il Tab va all'altro computer, non al pulsante successivo
 
@@ -249,7 +288,7 @@ class Video(QWidget):
     def dropEvent(self, e):
         self.trascino = False
         self.update()
-        file = [u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile() and os.path.isfile(u.toLocalFile())]
+        file = file_trascinati(e)
         if file:
             e.acceptProposedAction()
             self.file_trascinati.emit(file)
@@ -294,7 +333,11 @@ class Sessione(QMainWindow):
         self.schermi.hide()
         self.schermi.activated.connect(lambda i: self.m.manda(self.chiave, {"t": "schermo", "i": i}))
         b.addWidget(self.schermi)
-        self.b_file = text_btn("file", T("Invia file"), self._scegli_file, "#fff", "ghost", T("Manda un file all'altro computer (o trascinalo sullo schermo)"))
+        self.b_incolla = text_btn("paste", T("Incolla"), self._incolla, "#fff", "ghost",
+                                  T("Incolla sull'altro computer quello che hai copiato qui (anche con Ctrl+V)"))
+        self.b_file = text_btn("file", T("Invia file"), lambda: None, "#fff", "ghost",
+                               T("Manda file o una cartella all'altro computer (o trascinali sullo schermo)"))
+        menu_file(self.b_file, self._manda_file, self)
         self.b_chat = text_btn("chat", T("Chat"), self._chat, "#fff", "ghost", T("Scrivi all'altro computer"))
         self.b_voce = text_btn("phone", T("Chiamata"), self._voce, "#fff", "ghost", T("Parla con l'altra persona (microfono e altoparlanti)"))
         self.voce = ""
@@ -302,13 +345,17 @@ class Sessione(QMainWindow):
                               T("Salva la sessione in un video (l'altra persona vede «REC»)"))
         self.b_full = text_btn("full", "", self._schermo_intero, "#fff", "ghost", T("Schermo intero"))
         self.b_chiudi = text_btn("close", T("Chiudi"), self.close, "#fff", "ghost", T("Chiudi la sessione"))
-        for w in (self.b_file, self.b_chat, self.b_voce, self.b_rec, self.b_full, self.b_chiudi):
+        for w in (self.b_incolla, self.b_file, self.b_chat, self.b_voce, self.b_rec, self.b_full, self.b_chiudi):
             b.addWidget(w)
         v.addWidget(barra)
         riga = QHBoxLayout()
         riga.setSpacing(0)
         self.video = Video()
-        self.video.comando.connect(lambda d: self.m.manda(self.chiave, d))
+        self.giu = set()          # Ctrl, Maiusc, Alt… tenuti premuti adesso
+        self._mangiati = set()    # tasti trattenuti (Ctrl+V): il loro rilascio non va mandato
+        self.manca_permesso = False
+        self.video.comando.connect(self._dal_video)
+        self.video.lasciato.connect(self._lascia_tasti)
         self.video.file_trascinati.connect(self._manda_file)
         riga.addWidget(self.video, 1)
         self.chat = Chat()
@@ -320,8 +367,8 @@ class Sessione(QMainWindow):
         self.stato = QLabel("")
         self.statusBar().addWidget(self.stato, 1)
         self.setMinimumWidth(700)
-        testata_compatta(self, [(self.b_file, ""), (self.b_chat, ""), (self.b_voce, ""), (self.b_rec, ""),
-                                (self.b_chiudi, "")], 1150)
+        testata_compatta(self, [(self.b_incolla, ""), (self.b_file, ""), (self.b_chat, ""), (self.b_voce, ""), (self.b_rec, ""),
+                                (self.b_chiudi, "")], 1260)
         dentro_lo_schermo(self, 1280, 820)
 
     # dal motore
@@ -337,12 +384,96 @@ class Sessione(QMainWindow):
         self.stato.setText(testo)
         self.stato.setStyleSheet(f"color:{RED}; font-weight:700;")
 
+    def avviso_stato(self, testo):
+        self.stato.setText(testo)
+        self.stato.setStyleSheet("")
+
+    def _permessi_di_la(self, info):
+        """L'altro computer non ha dato a tk-desk un permesso del sistema, o l'ha appena dato."""
+        manca = [n for k, n in (("accesso", T("Accessibilità (mouse e tastiera)")), ("schermo", T("Registrazione schermo")))
+                 if (info.get("permessi") or {}).get(k) is False]
+        if manca:
+            self._avviso(T("Sull'altro computer manca il permesso {0}: chi è davanti ha sullo schermo la guida passo "
+                           "passo per darlo.", " + ".join(manca)))
+        elif self.manca_permesso:
+            self.avviso_stato(T("Permessi concessi sull'altro computer: tutto OK."))
+        self.manca_permesso = bool(manca)
+
+    def consenti(self, p):
+        """Cosa permette chi è davanti all'altro computer (lo cambia dalla sua barra)."""
+        self.b_incolla.setEnabled(p["appunti"])
+        self.b_file.setEnabled(p["file"])
+        no = [n for k, n in (("comandi", T("mouse e tastiera")), ("appunti", T("copia e incolla")), ("file", T("file")))
+              if not p[k]]
+        if no:
+            self._avviso(T("Chi è davanti non permette: {0}.", ", ".join(no)))
+        elif getattr(self, "_negati", False):
+            self.avviso_stato(T("Chi è davanti ora permette mouse e tastiera, copia e incolla e file."))
+        self._negati = bool(no)
+
+    # ── tasti: Ctrl+V e Ctrl+C passano dal copia e incolla
+    def _dal_video(self, d):
+        t, giu = d.get("t"), bool(d.get("d"))
+        if t == "mb" and giu and self.aperta:
+            if d["b"] == "r":
+                self.p.copia_incolla.prepara(self.chiave)
+            self.p.copia_incolla.copiato(self.chiave, sicuro=False)
+        if t != "k":
+            return self.m.manda(self.chiave, d)
+        k = d["k"]
+        if k in MODIFICATORI:
+            (self.giu.add if giu else self.giu.discard)(k)
+            return self.m.manda(self.chiave, d)
+        if not giu:
+            if k in self._mangiati:
+                self._mangiati.discard(k)
+                return None
+            return self.m.manda(self.chiave, d)
+        ctrl, maiusc = "ctrl" in self.giu, "shift" in self.giu
+        if self.aperta and "alt" not in self.giu:
+            if (k == "v" and ctrl) or (k == "insert" and maiusc and not ctrl):
+                if self.p.copia_incolla.incolla(self, (sorted(self.giu), k)):
+                    self._mangiati.add(k)
+                    return None
+            elif (ctrl and k in ("c", "x", "insert")) or (maiusc and k == "delete"):
+                self.p.copia_incolla.copiato(self.chiave)
+        self._mangiati.discard(k)
+        self.m.manda(self.chiave, d)
+        if IS_MAC and ctrl and len(k) == 1:
+            # il Mac non dice quando si lascia una lettera premuta con Cmd: di là resterebbe giù
+            self.m.manda(self.chiave, {"t": "k", "k": k, "d": 0})
+        return None
+
+    def _lascia_tasti(self):
+        for k in list(self.giu):
+            self.m.manda(self.chiave, {"t": "k", "k": k, "d": 0})
+        self.giu.clear()
+        self._mangiati.clear()
+
+    def premi(self, tasti):
+        """Combinazione completa, tenendo conto di quello che è ancora premuto davvero."""
+        mods, k = tasti
+        mancano = [x for x in mods if x not in self.giu]
+        for x in mancano:
+            self.m.manda(self.chiave, {"t": "k", "k": x, "d": 1})
+        for d in (1, 0):
+            self.m.manda(self.chiave, {"t": "k", "k": k, "d": d})
+        for x in reversed(mancano):
+            self.m.manda(self.chiave, {"t": "k", "k": x, "d": 0})
+
+    def _incolla(self):
+        self.video.setFocus()
+        if self.aperta and not self.p.copia_incolla.incolla(self, (["ctrl"], "v")):
+            self.premi((["ctrl"], "v"))
+
     def stato_chiamata(self, testo):
         if testo.startswith("avviso:"):
             self._avviso(lingua.ricevuto(testo[7:]))     # l'altro computer manda i suoi avvisi in italiano
             return
         if testo == "schermi":
-            self._schermi(self.m.info(self.chiave))
+            info = self.m.info(self.chiave)
+            self._schermi(info)
+            self._permessi_di_la(info)
         elif not self.aperta:
             self.video.messaggio = testo
             self.video.update()
@@ -356,11 +487,7 @@ class Sessione(QMainWindow):
         sistema = {"windows": "Windows", "macos": "macOS", "linux": "Linux"}.get(info.get("piattaforma"), "")
         self.sotto.setText(f"ID {ce.formatta_id(self.id_remoto)}" + (f" · {sistema}" if sistema else ""))
         self._schermi(info)
-        manca = [n for k, n in (("accesso", T("Accessibilità (mouse e tastiera)")), ("schermo", T("Registrazione schermo")))
-                 if (info.get("permessi") or {}).get(k) is False]
-        if manca:
-            self._avviso(T("Sull'altro computer manca il permesso {0}: chi è davanti deve concederlo (tk-desk gli "
-                           "mostra come).", " + ".join(manca)))
+        self._permessi_di_la(info)
         self.video.messaggio = T("In attesa dello schermo…")
         self.video.setFocus()
         self.p.ricorda_recente(self.id_remoto, nome)
@@ -415,15 +542,20 @@ class Sessione(QMainWindow):
         self.b_rec.style().polish(self.b_rec)
 
     # azioni
-    def _scegli_file(self):
-        if not self.aperta:
-            return
-        file, _ = QFileDialog.getOpenFileNames(self, T("File da mandare all'altro computer"))
-        self._manda_file(file)
-
     def _manda_file(self, file):
-        for f in file:
-            self.m.manda_file(self.chiave, f)
+        if self.aperta:
+            self.p.manda_file(self.chiave, file)
+
+    def gruppo_avanzamento(self, fatti, totale, mando):
+        if totale:
+            self.avviso_stato(T("Invio: {0} di {1}", human_size(fatti), human_size(totale)) if mando else
+                              T("Ricevo: {0} di {1}", human_size(fatti), human_size(totale)))
+
+    def gruppo_esito(self, ok, motivo):
+        if ok:
+            self.avviso_stato(T("Arrivati: sono sulla Scrivania dell'altro computer."))
+        else:
+            self._avviso(T("Non inviati: {0}.", lingua.ricevuto(motivo)))
 
     def _voce(self):
         if not self.aperta:
@@ -479,12 +611,6 @@ class Sessione(QMainWindow):
             self.showFullScreen()
         self.video.setFocus()
 
-    def changeEvent(self, e):
-        # appunti con più sessioni: vanno solo verso quella in primo piano (l'ultima finestra attiva)
-        if e.type() == e.Type.ActivationChange and self.isActiveWindow():
-            self.p.sessione_attiva = self.chiave
-        super().changeEvent(e)
-
     def closeEvent(self, e):
         if self.aperta is not None:
             self.m.chiudi(self.chiave)
@@ -501,11 +627,17 @@ class Barra(QWidget):
     chat = Signal()
     file = Signal(list)
     voce = Signal()
+    permesso = Signal(str, bool)
+
+    PERMESSI = (("comandi", T("Può usare mouse e tastiera")), ("appunti", T("Può copiare e incollare")),
+                ("file", T("Può mandare e ricevere file")))
 
     def __init__(self):
         super().__init__(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
         self.setObjectName("banner")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        # Mac: senza, la barra (e «Termina») sparisce appena si passa a un altro programma
+        self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)
         out = QVBoxLayout(self)
         out.setContentsMargins(14, 8, 14, 18)
         card = QFrame(objectName="bannercard")
@@ -552,7 +684,21 @@ class Barra(QWidget):
         h.addWidget(text_btn("chat", T("Chat"), self.chat.emit, "#fff", "ghost"))
         self.b_voce = text_btn("phone", T("Chiamata"), self.voce.emit, "#fff", "ghost", T("Parla con chi ti assiste"))
         h.addWidget(self.b_voce)
-        h.addWidget(text_btn("file", T("Invia file"), self._scegli, "#fff", "ghost", T("Manda file a chi ti assiste (o trascinali qui)")))
+        b_file = text_btn("file", T("Invia file"), lambda: None, "#fff", "ghost",
+                          T("Manda file o una cartella a chi ti assiste (o trascinali qui)"))
+        menu_file(b_file, self.file.emit).aboutToShow.connect(self._menu_nascosto)
+        h.addWidget(b_file)
+        b_perm = text_btn("hand", T("Permessi"), lambda: None, "#fff", "ghost", T("Cosa può fare chi ti assiste"))
+        m = QMenu(b_perm)
+        m.setObjectName("tkmenu")
+        self.a_perm = {}
+        for k, nome in self.PERMESSI:
+            self.a_perm[k] = QAction(nome, m, checkable=True, checked=True)
+            self.a_perm[k].triggered.connect(lambda si, x=k: self.permesso.emit(x, si))
+            m.addAction(self.a_perm[k])
+        m.aboutToShow.connect(self._menu_nascosto)
+        b_perm.setMenu(m)
+        h.addWidget(b_perm)
         self.setAcceptDrops(True)
         h.addWidget(text_btn("power", T("Termina"), self.termina.emit, "#fff", "accent", T("Chiudi il collegamento adesso")))
         h.addWidget(text_btn("", "—", lambda: self._riduci(True), "#fff", "ghost", T("Riduci la barra")))
@@ -594,17 +740,20 @@ class Barra(QWidget):
         elif centro is not None:
             self.move(centro - self.width() // 2, self.y())
 
-    def _scegli(self):
-        file, _ = QFileDialog.getOpenFileNames(None, T("File da mandare a chi ti assiste"))
-        if file:
-            self.file.emit(file)
+    def _menu_nascosto(self):
+        m = self.sender()
+        QTimer.singleShot(0, lambda: m.isVisible() and nascondi_dalla_cattura(m))
+
+    def permessi(self, p):
+        for k, a in self.a_perm.items():
+            a.setChecked(bool(p.get(k, True)))
 
     def dragEnterEvent(self, e):
         if e.mimeData().hasUrls():
             e.acceptProposedAction()
 
     def dropEvent(self, e):
-        file = [u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile() and os.path.isfile(u.toLocalFile())]
+        file = file_trascinati(e)
         if file:
             e.acceptProposedAction()
             self.file.emit(file)
@@ -628,9 +777,22 @@ class Barra(QWidget):
     def mostra(self, testo):
         """A ogni nuovo controllo la barra torna intera e centrata."""
         self.testo.setText(testo)
+        self.testo.setVisible(True)
         self._spostata = False
         self.pieno.show()
         self.ridotto.hide()
+        # schermo stretto: prima si toglie la scritta (resta nel suggerimento), poi si parte dalla barra ridotta
+        self.setToolTip(testo)
+        largo = self._schermo().availableGeometry().width()
+
+        def serve():
+            self.pieno.layout().activate()
+            self.layout().activate()
+            return self.pieno.sizeHint().width() + 120       # maniglia, pallino, margini e ombra
+        if serve() > largo:
+            self.testo.hide()
+            if serve() > largo:
+                self._riduci(True)
         self.show()
         self._adatta()
         self.raise_()
@@ -659,7 +821,7 @@ class ConfermaAccesso(TkDialog):
     secondo: un Invio o un clic dato per caso non apre il computer."""
     scelta = Signal(bool)
 
-    def __init__(self, id_, nome):
+    def __init__(self, id_, nome, appunti=True):
         super().__init__(None, 480)
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
         self.setModal(False)
@@ -677,6 +839,19 @@ class ConfermaAccesso(TkDialog):
         avviso.setStyleSheet("background:#fef3c7; color:#92400e; border-radius:10px; padding:8px 10px; "
                              "font-size:13px; font-weight:700;")
         self.body.addWidget(avviso)
+        self.permessi = {}
+        for k, testo, acceso in (("comandi", T("Può usare mouse e tastiera"), True),
+                                 ("appunti", T("Può copiare e incollare tra i due computer"), appunti),
+                                 ("file", T("Può mandare e ricevere file"), True)):
+            c = QCheckBox(testo)
+            c.setChecked(acceso)
+            c.setEnabled(k != "appunti" or appunti)      # spento nelle Impostazioni: vale per tutti
+            self.permessi[k] = c
+            self.body.addWidget(c)
+        cambia = QLabel(T("Li puoi cambiare in ogni momento da «Permessi», sulla barra in alto."))
+        cambia.setObjectName("asub")
+        cambia.setWordWrap(True)
+        self.body.addWidget(cambia)
         self.resto = ATTESA_CONFERMA
         self.conto = QLabel("")
         self.conto.setObjectName("asub")
@@ -737,108 +912,6 @@ class ConfermaAccesso(TkDialog):
 
 
 # ───────────────────────────────────────────── finestre di impostazione
-class PermessiMac(TkDialog):
-    """Mac: i due permessi che servono per essere controllati, passo per passo, con i pulsanti che aprono la voce
-    giusta. Da Impostazioni si apre anche con i permessi già concessi (tutte e due le voci, con lo stato)."""
-
-    PASSI = (T("1. Premi «Apri l'impostazione» (oppure: menu Apple, la mela in alto a sinistra → Impostazioni di "
-             "Sistema → Privacy e sicurezza).\n"
-             "2. Accendi l'interruttore accanto a tk-desk. Se non c'è, premi «+» in fondo all'elenco e scegli "
-             "tk-desk dalla cartella Applicazioni.\n"
-             "3. Conferma con la password del Mac (o con il dito sul Touch ID).\n"
-             "4. Premi «Riapri tk-desk»: il Mac fa valere i permessi solo dopo la riapertura."))
-
-    def __init__(self, win, schermo, accesso, tutte=False):
-        super().__init__(win, 500)
-        from tkdesk.util import apri_impostazioni_mac
-        ok = schermo and accesso
-        self.head(ic("check" if ok else "alert", "#6ee7b7" if ok else "#fbbf24", 40).pixmap(44, 44),
-                  T("Due permessi per farti aiutare"),
-                  T("Servono solo se altri devono controllare questo Mac. Per controllare un altro computer no."))
-        righe = []
-        if tutte or not schermo:
-            righe.append((T("REGISTRAZIONE SCHERMO"), schermo, T("Senza, chi ti aiuta vede solo lo sfondo della scrivania. "
-                          "Sui Mac più nuovi la voce si chiama «Registrazione schermo e audio di sistema»."), "schermo"))
-        if tutte or not accesso:
-            righe.append((T("ACCESSIBILITÀ (MOUSE E TASTIERA)"), accesso,
-                          T("Senza, chi ti aiuta vede lo schermo ma non può usare mouse e tastiera."), "accessibilita"))
-        for titolo, concesso, testo, quale in righe:
-            card = QFrame(objectName="acard")
-            cl = QVBoxLayout(card)
-            cl.setContentsMargins(16, 12, 16, 12)
-            cl.addWidget(QLabel(titolo + ("  ·  " + T("CONCESSO") if concesso else ""), objectName="atitle"))
-            lab = QLabel(T("Tutto OK: tk-desk ha questo permesso.") if concesso else testo)
-            lab.setWordWrap(True)
-            cl.addWidget(lab)
-            if not concesso:
-                cl.addWidget(text_btn("gear", T("Apri l'impostazione"),
-                                      lambda _=False, q=quale: apri_impostazioni_mac(q), "#fff", "accent"))
-            self.body.addWidget(card)
-        if not ok:
-            card = QFrame(objectName="acard")
-            cl = QVBoxLayout(card)
-            cl.setContentsMargins(16, 12, 16, 12)
-            cl.addWidget(QLabel(T("COME SI FA"), objectName="atitle"))
-            lab = QLabel(self.PASSI)
-            lab.setWordWrap(True)
-            cl.addWidget(lab)
-            self.body.addWidget(card)
-        nota = QLabel(T("Se nelle Impostazioni tk-desk risulta già acceso ma qui manca (succede dopo un aggiornamento), "
-                      "premi «Ripristina i permessi», concedili di nuovo e tk-desk si riapre da solo."))
-        nota.setObjectName("asub")
-        nota.setWordWrap(True)
-        self.body.addWidget(nota)
-        self.err = QLabel("", objectName="err")
-        self.err.setWordWrap(True)
-        self.body.addWidget(self.err)
-        riga0 = QHBoxLayout()
-        riga0.addWidget(text_btn("refresh", T("Ripristina i permessi"), self._ripristina, "#fff", "ghost"))
-        riga0.addStretch(1)
-        if not ok:
-            riga0.addWidget(text_btn("refresh", T("Riapri tk-desk"), self._riapri, "#fff", "accent"))
-        self.body.addLayout(riga0)
-        self.mai = False
-        riga = QHBoxLayout()
-        if not tutte:
-            riga.addWidget(text_btn("", T("Non chiedere più"), lambda: (setattr(self, "mai", True), self.accept()),
-                                    "#fff", "ghost"))
-        riga.addStretch(1)
-        riga.addWidget(text_btn("", T("Chiudi") if tutte else T("Più tardi"), self.accept, "#fff", "ghost"))
-        self.body.addLayout(riga)
-
-    def _riapri(self):
-        from tkdesk.util import riavvia
-        riavvia()
-        win = self.parent()
-        if win is not None:
-            win.uscita = True
-            QTimer.singleShot(300, win.close)
-        self.accept()
-
-
-def _ripristina_e_riavvia(dlg):
-    from tkdesk.util import mac_ripristina_permessi
-    errore = mac_ripristina_permessi()
-    if errore:
-        dlg.err.setText(T("Non sono riuscito a togliere le voci vecchie: toglile tu con «−» nelle Impostazioni.") + " " + errore)
-        return
-    dlg.err.setText("")
-    scelta = tk_choice(dlg, T("Permessi richiesti"), T("Concedi a tk-desk «Registrazione schermo» e «Accessibilità» nelle "
-                                                  "finestre del Mac, poi premi «Riapri tk-desk»."),
-                       [(T("Più tardi"), "ghost"), (T("Riapri tk-desk"), "accent")], "ask")
-    if scelta == 1:
-        from tkdesk.util import riavvia
-        riavvia()
-        win = dlg.parent()
-        if win is not None:
-            win.uscita = True
-            QTimer.singleShot(300, win.close)
-    dlg.accept()
-
-
-PermessiMac._ripristina = lambda self: _ripristina_e_riavvia(self)
-
-
 class NonPresidiato(TkDialog):
     """Accesso non presidiato: password fissa e avvio con il computer."""
 
@@ -1095,12 +1168,12 @@ class Impostazioni(TkDialog):
         c2 = QVBoxLayout(card2)
         c2.setContentsMargins(16, 12, 16, 12)
         c2.addWidget(QLabel(T("DURANTE LE SESSIONI"), objectName="atitle"))
-        self.appunti = QCheckBox(T("Condividi gli appunti (il testo copiato passa all'altro computer)"))
-        self.appunti.setChecked(bool(win.settings.value("appunti", False)))
+        self.appunti = QCheckBox(T("Copia e incolla tra i due computer (testo, immagini, file)"))
+        self.appunti.setChecked(bool(win.settings.value("copia_incolla", True)))
         self.appunti.setStyleSheet("color:#e2e8f0;")
         c2.addWidget(self.appunti)
-        nota = QLabel(T("Spento di default: negli appunti finiscono anche password e dati copiati. Con più sessioni "
-                      "aperte va solo a quella in primo piano."))
+        nota = QLabel(T("Quello che copi qui parte solo quando lo incolli nell'altro computer. Se ti stanno aiutando, "
+                        "passa solo quello che copia chi ti aiuta: lo puoi vietare quando premi «Accetta» o dalla barra."))
         nota.setObjectName("asub")
         nota.setWordWrap(True)
         c2.addWidget(nota)
@@ -1142,7 +1215,7 @@ class Impostazioni(TkDialog):
 
     def _salva(self):
         self.win.settings.setValue("nome_computer", self.nome.text().strip()[:60])
-        self.win.settings.setValue("appunti", self.appunti.isChecked())
+        self.win.settings.setValue("copia_incolla", self.appunti.isChecked())
         codice = self.codici[self.lingua.currentIndex()]
         cambia = codice != lingua.scelta(self.win.settings)
         if cambia:
@@ -1160,13 +1233,13 @@ class Impostazioni(TkDialog):
         from tkdesk.util import mac_permessi
         self.accept()
         schermo, accesso = mac_permessi()
-        PermessiMac(self.win, schermo, accesso, tutte=True).exec()
+        self.win.mostra_guida("mac", PermessiMac(self.win, schermo, accesso, tutte=True))
 
     def _cancella(self):
         if IS_LINUX:
             testo = (T("Tolgo l'avvio automatico, la password fissa, la rubrica, le impostazioni, i dati di tk-desk e la "
-                     "voce nel menu delle applicazioni da questo computer, poi chiudo tk-desk. Per finire cancella il "
-                     "file AppImage di tk-desk."))
+                       "voce nel menu delle applicazioni da questo computer, poi chiudo tk-desk. Per finire togli tk-desk "
+                       "da App Center («Installate» → tk-desk → «Rimuovi»)."))
         else:
             testo = (T("Tolgo l'avvio automatico, la password fissa, la rubrica, le impostazioni e i dati di tk-desk da "
                      "questo Mac, poi chiudo tk-desk. Per finire trascina tk-desk dalle Applicazioni al Cestino."))
@@ -1199,12 +1272,13 @@ class Principale(QMainWindow):
         self.dl_thread = None
         self.closing_for_update = False
         self.uscita = False
-        self._ultimi_appunti = ""
+        self._guide = {}             # guide sui permessi aperte
+        self._guide_viste = set()    # già mostrate in questa sessione
         self._esecutore = None
-        self.sessione_attiva = None  # chiave della finestra di sessione in primo piano (per gli appunti)
         self._conferme = {}          # richiesta → finestra «Accetta / Rifiuta»
         self._rete = False           # centralino e aggiornamenti partono solo dopo il benvenuto
         self._primo_fatto = False
+        self._store_proposto = 0.0   # quando è stato proposto il passaggio allo Store (niente doppioni)
         self.setWindowTitle(APP_TITLE)
         self.setWindowIcon(QIcon(render_icon(128)))
         self.setMinimumSize(760, 590)      # sotto, l'ID e la password verrebbero tagliati
@@ -1214,12 +1288,16 @@ class Principale(QMainWindow):
         self.barra.chat.connect(self._chat_controllato)
         self.barra.file.connect(self._manda_file_controllato)
         self.barra.voce.connect(self._voce_barra)
+        self.barra.permesso.connect(lambda k, si: [self.motore.consenti(i, k, si)
+                                                   for i in self.motore.sessioni_entrata()])
+        self.passante = Passante()
+        self.motore.prima_del_mouse = self.passante.prima
         self._voce_ctrl = ""
         self.veglia = Veglia()
         self._timer_veglia = QTimer(self, interval=30000, timeout=self.veglia.sveglia)
         self._collega_motore()
         self._icona_orologio()
-        QApplication.clipboard().dataChanged.connect(self._appunti_cambiati)
+        self.copia_incolla = CopiaIncolla(self)
         testata_compatta(self, [(self.b_rubrica, ""), (self.b_imp, ""), (self.b_conf, "")], 1040)
         dentro_lo_schermo(self, 1000, 660)
 
@@ -1237,7 +1315,62 @@ class Principale(QMainWindow):
             print("tk-desk: benvenuto non mostrato:", exc)
         self.settings.setValue("welcome_ok", True)
         self.avvia_rete()
+        self.proponi_store()
         pro.invito(self)
+
+    # ---- passaggio al Microsoft Store (solo la copia per Windows scaricata dal sito, installata o portatile)
+    def _passaggio_store(self):
+        """True se c'è il passaggio allo Store da proporre: mai nella versione di sviluppo, mai su Mac e Linux."""
+        if not IS_WIN or not is_installed():
+            return False
+        from tkdesk import tk_passa_store
+        return tk_passa_store.da_proporre(self.settings)
+
+    def proponi_store(self):
+        """Solo a finestra aperta: partito in sottofondo (avvio con il computer), compare quando la si apre."""
+        if self.uscita or not self.isVisible() or not self._passaggio_store():
+            return
+        from tkdesk import tk_passa_store
+        from tkdesk.disinstalla import installata
+        if time.time() - self._store_proposto < 30 or \
+                any(d.isVisible() for d in self.findChildren(tk_passa_store.FinestraPassaggio)):
+            return
+        self._store_proposto = time.time()
+        tk_passa_store.proponi(self, self.settings, nome="tk-desk", id_store="9N49L4SXBQ08", app_id="TkDesk",
+                               colore=ACCENT, disinstalla=self._togli_per_lo_store, portatile=not installata(),
+                               prima_di_uscire=self._prima_dello_store)
+
+    def _prima_dello_store(self):
+        """Prima del passaggio: avvisa se ci sono collegamenti aperti e se l'avvio con il computer va riacceso; i dati
+        di una copia portatile (o installata altrove) vanno dove la versione dello Store li riprende."""
+        if self.sessioni or self.motore.controllo_in_corso():
+            testo = ("Per passare allo Store tk-desk si chiude: i collegamenti aperti adesso si interrompono. "
+                     "Se stai aiutando qualcuno o ti stanno aiutando, finisci prima e poi premi di nuovo «Passa allo Store».")
+            if tk_choice(self, "Collegamenti aperti", testo, [("Annulla", "ghost"), ("Continua", "accent")],
+                         "warn") != 1:
+                return False
+        from tkdesk.disinstalla import porta_i_dati, segna_avvio
+        porta_i_dati()
+        # avvio con il computer acceso (accesso non presidiato): lo segno nei dati, la versione dello Store lo
+        # riaccende da sola al primo avvio (ramo store, util._dati_dal_sito)
+        segna_avvio(self._avvio())
+        return True
+
+    def _togli_per_lo_store(self):
+        """La versione dello Store è aperta: si chiude tutto e questa copia si toglie (i dati restano)."""
+        from tkdesk.disinstalla import togli_in_silenzio
+        self.uscita = True
+        for w in list(self.sessioni.values()):
+            w.close()
+        try:
+            self.motore.ferma()
+            self.veglia.spegni()
+        except Exception:
+            pass
+        self.barra.close()
+        if self.tray:
+            self.tray.hide()
+        togli_in_silenzio()
 
     def avvia_rete(self):
         """Centralino (ID e chiamate), statistiche col consenso e controllo degli aggiornamenti."""
@@ -1252,7 +1385,10 @@ class Principale(QMainWindow):
             except Exception:
                 pass
         if not da_store():   # versione del Microsoft Store: aggiornamenti e icone li gestisce Windows
-            QTimer.singleShot(2500, lambda: self.check_updates(False))
+            # la copia per Windows scaricata dal sito propone di passare allo Store (poi si toglie da sola); senza
+            # passaggio da proporre, controllo degli aggiornamenti dal sito
+            if not self._passaggio_store():
+                QTimer.singleShot(2500, lambda: self.check_updates(False))
             QTimer.singleShot(1500, self.ensure_shortcut)
 
     # ---- costruzione
@@ -1456,7 +1592,12 @@ class Principale(QMainWindow):
         s.sessione_chiusa.connect(self._sessione_chiusa)
         s.fotogramma.connect(lambda k, d, w, h: self._a(k, "fotogramma", d, w, h))
         s.chat.connect(self._chat)
-        s.appunti.connect(self._appunti_ricevuti)
+        s.gruppo_in_arrivo.connect(self._gruppo_in_arrivo)
+        s.gruppo_avanzamento.connect(lambda k, g, f, t, io: self._a(k, "gruppo_avanzamento", f, t, io))
+        s.gruppo_esito.connect(self._gruppo_esito)
+        s.gruppo_ricevuto.connect(self._gruppo_ricevuto)
+        s.consenti.connect(lambda k, p: self._a(k, "consenti", p))
+        s.comandi_bloccati.connect(self._comandi_bloccati)
         s.file_ricevuto.connect(self._file_ricevuto)
         s.file_avanzamento.connect(lambda k, n, f, t: self._a(k, "avanzamento", n, f, t))
         s.registrazione.connect(lambda k, p: self._a(k, "registrazione", p))
@@ -1489,8 +1630,9 @@ class Principale(QMainWindow):
 
     def _richiesta_accesso(self, rid, id_, nome):
         self._chiudi_modali()
-        dlg = ConfermaAccesso(id_, nome)
-        dlg.scelta.connect(lambda si, r=rid: (self.motore.rispondi_accesso(r, si), self._conferme.pop(r, None)))
+        dlg = ConfermaAccesso(id_, nome, self.motore.appunti_attivi())
+        dlg.scelta.connect(lambda si, r=rid, c=dlg.permessi: (
+            self.motore.rispondi_accesso(r, si, {k: x.isChecked() for k, x in c.items()}), self._conferme.pop(r, None)))
         self._conferme[rid] = dlg
         dlg.show()
         dlg.raise_()
@@ -1544,13 +1686,17 @@ class Principale(QMainWindow):
 
     def _comando(self, cmd, schermo):
         """Mac: mouse e tastiera dal thread principale (vedi Segnali.comando)."""
+        if cmd.get("t") != "rilascia" and not any(self.motore.permessi(i).get("comandi")
+                                                  for i in self.motore.sessioni_entrata()):
+            return
         if cmd.get("t") != "rilascia" and not getattr(self, "_accesso_ok", False):
             from tkdesk.util import mac_permessi
             if not mac_permessi()[1]:
                 if not getattr(self, "_avvisato_accesso", False):
                     self._avvisato_accesso = True
                     for id_ in self.motore.sessioni_entrata():
-                        self.motore.avviso(id_, N("Sul Mac manca il permesso Accessibilità: mouse e tastiera non arrivano."))
+                        self.motore.avviso(id_, N("Sul Mac manca il permesso Accessibilità: mouse e tastiera non arrivano. "
+                                                  "Chi è davanti ha sullo schermo la guida passo passo."))
                     QTimer.singleShot(0, lambda: self._permessi_mac(True))
                 return
             self._accesso_ok = True
@@ -1558,6 +1704,15 @@ class Principale(QMainWindow):
             if self._esecutore is None:
                 from tkdesk.comandi import Esecutore
                 self._esecutore = Esecutore()
+            if schermo:
+                self._esecutore.schermo = schermo
+            punto = self._esecutore._punto(cmd["x"], cmd["y"]) if "x" in cmd else None
+        except Exception as exc:
+            return self._comando_fallito(cmd, exc)
+        self.passante.esegui(lambda: self._esegui_comando(cmd, schermo), punto, cmd.get("t") in ("mm", "mb", "mw"))
+
+    def _esegui_comando(self, cmd, schermo):
+        try:
             if cmd.get("t") == "rilascia":
                 self._esecutore.rilascia_tutto()
                 return
@@ -1565,17 +1720,20 @@ class Principale(QMainWindow):
                 self._esecutore.schermo = schermo
             self._esecutore.esegui(cmd)
         except Exception as exc:
-            print("tk-desk: comando non eseguito:", exc)
-            if not getattr(self, "_avvisato_errore", False):
-                self._avvisato_errore = True
-                try:
-                    import os as _os
-                    with open(_os.path.join(log_dir(), "diagnosi.log"), "a", encoding="utf-8") as fh:
-                        fh.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] comando {cmd.get('t')}: {exc!r}\n")
-                except Exception:
-                    pass
-                for id_ in self.motore.sessioni_entrata():
-                    self.motore.avviso(id_, N("Mouse e tastiera non funzionano sull'altro computer."))
+            self._comando_fallito(cmd, exc)
+
+    def _comando_fallito(self, cmd, exc):
+        print("tk-desk: comando non eseguito:", exc)
+        if not getattr(self, "_avvisato_errore", False):
+            self._avvisato_errore = True
+            try:
+                import os as _os
+                with open(_os.path.join(log_dir(), "diagnosi.log"), "a", encoding="utf-8") as fh:
+                    fh.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] comando {cmd.get('t')}: {exc!r}\n")
+            except Exception:
+                pass
+            for id_ in self.motore.sessioni_entrata():
+                self.motore.avviso(id_, N("Mouse e tastiera non funzionano sull'altro computer."))
 
     def _a(self, chiave, metodo, *args):
         w = self.sessioni.get(chiave)
@@ -1622,8 +1780,6 @@ class Principale(QMainWindow):
 
     def sessione_finestra_chiusa(self, chiave):
         self.sessioni.pop(chiave, None)
-        if self.sessione_attiva == chiave:
-            self.sessione_attiva = None
 
     # ---- lato controllato
     def _controllato_inizio(self, id_, nome):
@@ -1633,13 +1789,30 @@ class Principale(QMainWindow):
         self._timer_veglia.start()
         self.lab_tent.hide()
         self.barra.rec(False)
+        self.barra.permessi(self.motore.permessi(id_))
+        self._guide_viste.clear()
+        self._avvisato_accesso = self._avvisato_errore = False
+        self.passante.accendi()
+        if self.tray:
+            self.a_termina.setVisible(True)
         self.barra.mostra(T("Questo computer è controllato da {0}", chi))
         if self.tray:
             self.tray.showMessage(APP_TITLE, T("{0} ora controlla questo computer.", chi), QSystemTrayIcon.MessageIcon.Information, 5000)
+        self._permessi_mac(True)
+        if IS_LINUX:
+            from tkdesk.portale import e_wayland, leggi_token
+            if e_wayland() and not leggi_token():
+                self.mostra_guida("linux", CondivisioneLinux(self))
 
     def _controllato_fine(self, id_, motivo):
         if not self.motore.sessioni_entrata():
             self.barra.hide()
+            self.passante.spegni()
+            if self.tray:
+                self.a_termina.setVisible(False)
+            for quale in ("linux", "amministratore"):
+                if self._guide.get(quale):
+                    self._guide[quale].accept()
             self._voce_ctrl = ""
             TkDialog.nascondi_dalla_cattura = False
             self._timer_veglia.stop()
@@ -1653,7 +1826,7 @@ class Principale(QMainWindow):
     def _permessi_mac(self, durante_sessione):
         """Mac: all'avvio (la prima volta solo le richieste del Mac) o quando qualcuno prova a controllare questo Mac
         senza Accessibilità. La nostra finestra spiega e offre «Ripristina i permessi»."""
-        if not IS_MAC or getattr(self, "_finestra_permessi", False):
+        if not IS_MAC or self._guide.get("mac"):
             return
         from tkdesk.util import mac_permessi
         if not durante_sessione and not self.settings.value("permessi_chiesti2", False):
@@ -1665,19 +1838,96 @@ class Principale(QMainWindow):
             return
         if not durante_sessione and (self.settings.value("permessi_mai", False) or not self.isVisible()):
             return
-        self._finestra_permessi = True
-        try:
-            dlg = PermessiMac(self, schermo, accesso)
-            dlg.exec()
-            if dlg.mai:
-                self.settings.setValue("permessi_mai", True)
-        finally:
-            self._finestra_permessi = False
+        self.mostra_guida("mac", PermessiMac(self, schermo, accesso, durante=durante_sessione))
+
+    def mostra_guida(self, quale, dlg):
+        """Una guida per chi è davanti, in primo piano e senza bloccare le altre finestre."""
+        vecchia = self._guide.pop(quale, None)
+        if vecchia is not None:
+            vecchia.accept()
+        self._guide[quale] = dlg
+        dlg.finished.connect(lambda _=0: self._guide.pop(quale, None) if self._guide.get(quale) is dlg else None)
+        dlg.show()
+        dlg.raise_()
+
+    def permessi_cambiati(self):
+        """Dalla guida del Mac: un permesso è stato dato o tolto, chi controlla deve saperlo."""
+        self._accesso_ok = self._avvisato_accesso = False
+        self.motore.rimanda_info()
+
+    def guida_permessi(self, quale):
+        """Guida da mostrare una volta per sessione."""
+        if quale in self._guide_viste:
+            return
+        self._guide_viste.add(quale)
+        self.mostra_guida(quale, {"appunti": AppuntiMac, "amministratore": AmministratoreWindows}[quale](self))
+
+    def _comandi_bloccati(self, id_, blocco):
+        if da_store():      # chi controlla lo sa già dal motore (util.comandi_bloccati): qui solo la guida
+            if blocco != "sistema":
+                self.guida_permessi("amministratore")
+            return
+        if blocco == "sistema":
+            self.motore.avviso(id_, N("Sull'altro computer c'è una finestra di conferma di Windows (o lo schermo è "
+                                      "bloccato): deve rispondere chi è davanti."))
+            return
+        self.motore.avviso(id_, N("Quel programma è aperto come amministratore e Windows non accetta i tuoi clic: chi è "
+                                  "davanti ha sullo schermo la guida."))
+        self.guida_permessi("amministratore")
 
     def _manda_file_controllato(self, file):
         for id_ in self.motore.sessioni_entrata():
-            for f in file:
-                self.motore.manda_file(id_, f)
+            self.manda_file(id_, file)
+
+    def manda_file(self, chiave, file):
+        """File e cartelle verso l'altro computer. Più cose insieme = una sola domanda dall'altra parte."""
+        cartelle = [f for f in file if os.path.isdir(f)]
+        if self.motore.funzioni(chiave) >= 2 and (cartelle or len(file) > 1):
+            self.motore.manda_gruppo(chiave, file, "scrivania")
+            return
+        for f in file:
+            if f not in cartelle:
+                self.motore.manda_file(chiave, f)
+        if cartelle:
+            self._file_rifiutato(chiave, os.path.basename(cartelle[0]), N("per mandare cartelle va aggiornata tk-desk "
+                                                                          "sull'altro computer"))
+
+    def _gruppo_in_arrivo(self, chiave, gid, info):
+        from tkdesk.sessione import e_programma
+        da_sessione = chiave in self.sessioni
+        n, nomi = info["quanti"], info["nomi"]
+        elenco = ", ".join(f"«{x}»" for x in nomi[:4]) + (T(" e altri") if info["radici"] > 4 else "")
+        peso = human_size(info["totale"])
+        quanti = T("un file") if n == 1 else T("{0} file", n)
+        if da_sessione and info["scopo"] == "appunti":
+            scelta = tk_choice(self.sessioni[chiave], T("File copiati sull'altro computer"),
+                               T("Di là sono stati copiati {0} ({1}, {2}). Li porto qui, pronti da incollare?", elenco, quanti, peso),
+                               [(T("No"), "ghost"), (T("Sì"), "accent")], "ask")
+            self.motore.accetta_gruppo(chiave, gid, scelta == 1)
+            return
+        chi = self.sessioni[chiave].titolo.text() if da_sessione else T("Chi ti assiste")
+        testo = ((T("{0} vuole incollare qui {1} ({2}, {3}).", chi, elenco, quanti, peso) if info["scopo"] == "appunti" else
+                  T("{0} vuole mandarti {1} ({2}, {3}).", chi, elenco, quanti, peso)) + "\n\n"
+                 + (T("ATTENZIONE: c'è almeno un PROGRAMMA. Se lo apri può fare qualsiasi cosa sul computer.\n\n")
+                    if any(e_programma(x) for x in nomi) else "")
+                 + T("Accetta solo se te lo aspettavi: programmi e documenti di chi non conosci possono rubarti dati e "
+                   "password."))
+        scelta = tk_choice(self.sessioni.get(chiave), T("File in arrivo"), testo,
+                           [(T("Rifiuta"), "ghost"), (T("Accetta sempre, per ora"), "ghost"), (T("Accetta"), "accent")], "ask")
+        self.motore.accetta_gruppo(chiave, gid, scelta in (1, 2), sempre=scelta == 1)
+
+    def _gruppo_esito(self, chiave, gid, scopo, ok, motivo):
+        if chiave in self.sessioni:
+            if scopo == "scrivania":
+                self.sessioni[chiave].gruppo_esito(ok, motivo)
+        elif self.tray and (scopo == "scrivania" or not ok):
+            self.tray.showMessage(APP_TITLE, T("File arrivati sulla Scrivania di chi ti assiste.") if ok
+                                  else T("I file non sono passati: {0}.", lingua.ricevuto(motivo)),
+                                  QSystemTrayIcon.MessageIcon.Information, 5000)
+
+    def _gruppo_ricevuto(self, chiave, gid, scopo, percorsi):
+        if scopo == "scrivania" and percorsi:
+            self._file_ricevuto(chiave, percorsi[0], len(percorsi))
 
     # ---- chiamata vocale
     def _voce_chiesta(self, chiave):
@@ -1736,40 +1986,20 @@ class Principale(QMainWindow):
             c = self._chat_controllato(chiave)
             c.chat.aggiungi(T("Assistenza"), testo)
 
-    def _file_ricevuto(self, chiave, percorso):
+    def _file_ricevuto(self, chiave, percorso, quanti=1):
         if chiave in self.sessioni:
             self.sessioni[chiave].file_ricevuto(percorso)
             return
-        scelta = tk_choice(None, T("File ricevuto"), T("È arrivato «{0}».\nL'ho messo sulla Scrivania.", os.path.basename(percorso)),
+        arrivo = T("È arrivato «{0}».\nL'ho messo sulla Scrivania.", os.path.basename(percorso)) if quanti == 1 else \
+            T("Sono arrivati {0} elementi.\nSono sulla Scrivania.", quanti)
+        if self.motore.fidata(chiave):       # nessuno davanti (o ha detto «sempre»): niente finestra da chiudere
+            if self.tray:
+                self.tray.showMessage(APP_TITLE, arrivo.replace("\n", " "), QSystemTrayIcon.MessageIcon.Information, 5000)
+            return
+        scelta = tk_choice(None, T("File ricevuto"), arrivo,
                            [(T("Apri la cartella"), "ghost"), ("OK", "accent")], "ok")
         if scelta == 0:
             open_path(os.path.dirname(percorso))
-
-    # ---- appunti condivisi (testo), nei due sensi: solo se accesi nelle Impostazioni
-    def _destinatari_appunti(self):
-        """Con più sessioni aperte, solo quella in primo piano (l'ultima finestra di sessione attiva)."""
-        if self.sessione_attiva in self.sessioni:
-            uscita = [self.sessione_attiva]
-        else:
-            uscita = list(self.sessioni) if len(self.sessioni) == 1 else []
-        return uscita + self.motore.sessioni_entrata()
-
-    def _appunti_cambiati(self):
-        if not self.motore.appunti_attivi():
-            return
-        testo = QApplication.clipboard().text()
-        if not testo or testo == self._ultimi_appunti or len(testo) > 200000:
-            return
-        self._ultimi_appunti = testo
-        for k in self._destinatari_appunti():
-            self.motore.manda_appunti(k, testo)
-
-    def _appunti_ricevuti(self, chiave, testo):
-        if not self.motore.appunti_attivi() or chiave not in self._destinatari_appunti():
-            return
-        if testo and testo != self._ultimi_appunti:
-            self._ultimi_appunti = testo
-            QApplication.clipboard().setText(testo)
 
     # ---- rubrica e impostazioni
     def _rubrica(self):
@@ -1790,6 +2020,9 @@ class Principale(QMainWindow):
         self.tray.setToolTip(APP_TITLE)
         menu = QMenu()
         menu.addAction(QAction(T("Apri tk-desk"), self, triggered=self._mostra))
+        self.a_termina = QAction(T("Termina il controllo di questo computer"), self, triggered=self._termina_controllo)
+        self.a_termina.setVisible(False)
+        menu.addAction(self.a_termina)
         menu.addSeparator()
         menu.addAction(QAction(T("Esci da tk-desk"), self, triggered=self._esci))
         self.tray.setContextMenu(menu)
@@ -1802,6 +2035,8 @@ class Principale(QMainWindow):
         self.activateWindow()
         if not self._primo_fatto:     # partito in sottofondo senza aver ancora visto il benvenuto
             QTimer.singleShot(300, self.primo_avvio)
+        else:
+            QTimer.singleShot(300, self.proponi_store)
 
     def _esci(self):
         self.uscita = True
@@ -1811,7 +2046,7 @@ class Principale(QMainWindow):
     def ensure_shortcut(self):
         from tkdesk.util import APP_ROOT, ensure_folder_shortcut
         if IS_LINUX and is_installed():
-            # voce nel menu delle applicazioni con l'icona (si corregge da sola se il file AppImage è stato spostato)
+            # voce nel menu delle applicazioni con l'icona (punta al programma installato, /usr/bin/tk-desk col .deb)
             def menu():
                 try:
                     util.installa_menu_linux()
@@ -2029,7 +2264,7 @@ def _selftest(app, settings, shot):
     if IS_LINUX:
         from tkdesk.portale import e_wayland, gst_launch
         scrivi("linux: sessione", os.environ.get("XDG_SESSION_TYPE", "?"), "| wayland:", e_wayland(),
-               "| gst-launch:", gst_launch() or "no", "| AppImage:", is_installed())
+               "| gst-launch:", gst_launch() or "no", "| installato:", is_installed())
     try:
         import HIServices
         import Quartz
@@ -2166,6 +2401,7 @@ def main():
         sys.exit(0)
     settings = Settings()     # rilette: la copia di prima può averle salvate mentre si chiudeva
     util.pulisci_in_arrivo()
+    util.pulisci_appunti()
     motore = Motore(settings)
     win = Principale(settings, motore)
     guardia = QTimer(win)     # tk-desk aperto un'altra volta: si porta davanti questa finestra

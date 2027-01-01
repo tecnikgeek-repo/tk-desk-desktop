@@ -1,5 +1,5 @@
 """Aggiornamenti automatici: manifest, download verificato (SHA-256) e sostituzione della cartella «app»
-(Windows), del bundle (Mac) o del file AppImage (Linux)."""
+(Windows), del bundle (Mac) o del pacchetto .deb (Linux, firmato e installato con la password del computer)."""
 import hashlib
 import platform
 import json

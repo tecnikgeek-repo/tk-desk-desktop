@@ -118,6 +118,10 @@ def ic(name, color="#ffffff", size=20):
 
     if name == "plus":
         L(12, 5, 12, 19); L(5, 12, 19, 12)
+    elif name == "paste":
+        R(5, 5, 14, 16, 3); R(9, 3, 6, 4, 1.5); L(9, 12, 15, 12); L(9, 16, 13, 16)
+    elif name == "hand":
+        poly((6, 4), (6, 18), (10, 14.5), (12.5, 20), (15, 19), (12.5, 13.5), (17.5, 13.5), (6, 4))
     elif name == "mail":
         R(3, 5, 18, 14, 3); poly((4, 7), (12, 13), (20, 7))
     elif name == "refresh":
@@ -299,11 +303,13 @@ class TkDialog(QDialog):
         self._drag = None
 
     # tk-desk: mentre questo computer è controllato le finestre non compaiono nello schermo trasmesso
+    # (le guide sui permessi sì, `nella_cattura`: chi aiuta deve poter dire cosa premere)
     nascondi_dalla_cattura = False
+    nella_cattura = False
 
     def showEvent(self, e):
         super().showEvent(e)
-        if TkDialog.nascondi_dalla_cattura:
+        if TkDialog.nascondi_dalla_cattura and not self.nella_cattura:
             from tkdesk.util import nascondi_dalla_cattura
             nascondi_dalla_cattura(self)
 
@@ -327,13 +333,15 @@ class TkDialog(QDialog):
         dpr = icon_pixmap.devicePixelRatio() or 1
         largo = max(120, largo_scheda - dentro.left() - dentro.right()
                     - int(icon_pixmap.width() / dpr) - row.spacing())
-        t = QLabel(title)
+        # già dentro la scheda: con Qt 6.9.3 (Mac) un'etichetta misurata prima di avere una finestra si tiene il
+        # colore generico, e il sottotitolo restava blu scuro su blu scuro
+        t = QLabel(title, self.card)
         t.setWordWrap(True)
         t.setStyleSheet("font-size:20px; font-weight:800; color:#ffffff;")
         col.addWidget(t)
         testi = [t]
         if sub:
-            s = QLabel(sub)
+            s = QLabel(sub, self.card)
             s.setObjectName("asub")
             s.setWordWrap(True)
             col.addWidget(s)

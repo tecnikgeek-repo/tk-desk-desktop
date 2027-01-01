@@ -45,7 +45,7 @@ $winInstall = "$dist\tk-desk-$version-installa.zip"
 if (-not (Test-Path $winInstall)) { throw "Manca ${winInstall}: rifai installer\build.ps1" }
 $assets += @{ key = 'windows-install'; file = (Resolve-Path $winInstall).Path }
 
-# --- Mac e Linux: build su GitHub del commit corrente, dmg e AppImage presi dalla release v<versione>
+# --- Mac e Linux: build su GitHub del commit corrente, dmg e .deb presi dalla release v<versione>
 if (git status --porcelain --untracked-files=no) { throw 'Ci sono modifiche non committate: fai commit prima di pubblicare' }
 if (-not $SenzaGitHub) {
 git push -q
@@ -92,12 +92,13 @@ if (-not $SenzaGitHub) {
         $assets += @{ key = "mac-$arch"; file = (Resolve-Path $dmg).Path }
     }
 if (-not $SenzaGitHub) {
-    gh release download "v$version" --repo $repo --dir $macDir --pattern '*.AppImage' --clobber
-    if ($LASTEXITCODE -ne 0) { throw "Download dell'AppImage dalla release v$version fallito" }
+    gh release download "v$version" --repo $repo --dir $macDir --pattern '*.deb' --clobber
+    if ($LASTEXITCODE -ne 0) { throw "Download del .deb dalla release v$version fallito" }
 }
-    $appImage = Join-Path $macDir "tk-desk-$version-linux-x86_64.AppImage"
-    if (-not (Test-Path $appImage)) { throw "Manca l'AppImage Linux" }
-    $assets += @{ key = 'linux-x86_64'; file = (Resolve-Path $appImage).Path }
+    # Linux = pacchetto .deb (Ubuntu e Debian), voce «linux-deb-x86_64»; l'AppImage non si fa più
+    $deb = Join-Path $macDir "tk-desk-$version-amd64.deb"
+    if (-not (Test-Path $deb)) { throw "Manca il .deb Linux" }
+    $assets += @{ key = 'linux-deb-x86_64'; file = (Resolve-Path $deb).Path }
 }
 
 # --- manifest
@@ -146,7 +147,7 @@ foreach ($f in $uploads) {
 }
 Write-Host "   manifest e file online verificati"
 
-# --- cartella Dropbox: Windows (ZIP di installazione), Mac (dmg) e Linux (AppImage), solo l'ultima versione
+# --- cartella Dropbox: Windows (ZIP di installazione), Mac (dmg) e Linux (.deb), solo l'ultima versione
 New-Item -ItemType Directory -Force "$dropbox\Windows", "$dropbox\Mac", "$dropbox\Linux" | Out-Null
 Get-ChildItem "$dropbox\Windows" -File | Where-Object { $_.Name -notlike "*$version*" } | Remove-Item -Force
 Get-ChildItem "$dropbox\Windows" -File | Remove-Item -Force

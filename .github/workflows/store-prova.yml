@@ -28,6 +28,11 @@ jobs:
           $env:QT_QPA_PLATFORM = 'offscreen'
           python tests\test_finestre.py
           if ($LASTEXITCODE) { throw "prove delle finestre fallite" }
+          foreach ($l in 'it','en') {
+            $env:TKDESK_LINGUA = $l
+            python tests\test_appunti.py
+            if ($LASTEXITCODE) { throw "prove del copia e incolla fallite ($l)" }
+          }
       - name: Compilazione con Nuitka
         run: python pacchetti/nuitka/fai_nuitka.py
       - name: Prova del programma compilato, fuori dallo Store
@@ -100,6 +105,8 @@ jobs:
           foreach ($k in 'da_store','nome_dal_sito','dati_conservati','certificati') { if ($b.$k -ne $true) { $no += "dopo: $k" } }
           if ("$($a.schermo)" -match 'ERRORE') { $no += 'schermo' }
           if ((Get-Content "$D\sessione.txt" -Raw) -notmatch '^ok') { $no += 'sessione' }
+          # un file incollato si deve poter aprire anche da un programma fuori dal pacchetto (Esplora file)
+          if (-not (Test-Path -LiteralPath "$($b.file_appunti)")) { $no += "file degli appunti non visibile: $($b.file_appunti)" }
           Get-AppxPackage TecnikGeek.tk-desk.Prova | Remove-AppxPackage
           if ((Get-Content "$Sito\impostazioni.json" -Raw) -notlike '*prova_sito*') { $no += 'la disinstallazione ha toccato i dati della versione del sito' }
           Remove-Item -Recurse -Force $Sito

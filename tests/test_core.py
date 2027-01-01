@@ -365,18 +365,18 @@ def main():
 
     def appunti():
         k = stato["k"]
-        assert not host.appunti_attivi() and not ctrl.appunti_attivi(), "gli appunti devono partire spenti"
-        ctrl.manda_appunti(k, "password copiata")             # spenti da entrambe le parti: non parte nulla
-        ctrl.manda(k, {"t": "appunti", "s": "password copiata"})
-        assert rh.niente("appunti", 1.5), "con gli appunti spenti non deve passare niente"
-        ctrl.imp["appunti"] = True                            # acceso solo da chi controlla: chi riceve li scarta
-        ctrl.manda_appunti(k, "solo da una parte")
-        assert rh.niente("appunti", 1.5), "il controllato con gli appunti spenti non deve riceverli"
-        host.imp["appunti"] = True                            # accesi tutti e due: passano
+        assert host.appunti_attivi() and ctrl.appunti_attivi(), "il copia e incolla parte acceso"
         ctrl.manda_appunti(k, "testo copiato")
         rh.aspetta("appunti", test=lambda a: a[1] == "testo copiato")
-        host.imp["appunti"] = ctrl.imp["appunti"] = False
-    prova("appunti spenti di default (non partono e non si ricevono), passano solo se accesi", appunti)
+        ctrl.manda(k, {"t": "appunti", "s": "dal telefono"})     # app e versioni di prima: senza numero né conferma
+        rh.aspetta("appunti", test=lambda a: a[1] == "dal telefono" and a[2] == {"h": "", "n": 0})
+        host.imp["copia_incolla"] = False                        # spento da chi riceve: si scarta
+        ctrl.manda_appunti(k, "da scartare")
+        assert rh.niente("appunti", 1.5, test=lambda a: a[1] == "da scartare")
+        host.imp["copia_incolla"], ctrl.imp["copia_incolla"] = True, False
+        assert ctrl.manda_appunti(k, "non parte") is False
+        ctrl.imp["copia_incolla"] = True
+    prova("copia e incolla del testo: passa, anche con le versioni di prima, e spento nelle Impostazioni no", appunti)
 
     def file():
         k = stato["k"]

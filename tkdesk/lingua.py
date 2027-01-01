@@ -89,10 +89,21 @@ def N(testo):
     return testo
 
 
+# motivi con un pezzo variabile che arrivano da un altro computer (gruppi.py)
+MOTIVI = (N("sono più di {0} file: comprimili in uno ZIP"), N("«{0}» è cambiato mentre lo mandavo"),
+          N("non riesco a leggere i file ({0})"), N("non riesco a salvarli ({0})"))
+# avvisi che mandano ancora le versioni di prima
+DI_PRIMA = (N("Sul Mac manca il permesso Accessibilità: mouse e tastiera non arrivano."),)
+
+
 def ricevuto(testo):
     """Un avviso arrivato in italiano da un altro computer: anche nella forma «Schermo non disponibile: motivo»."""
     if LINGUA == "it" or cerca(testo, _TESTI):
         return T(testo)
+    for modello in MOTIVI:
+        m = re.fullmatch(re.escape(modello).replace(r"\{0\}", "(.+)"), testo, re.S)
+        if m:
+            return T(modello, T(m.group(1)))
     prima, _, motivo = testo.partition(": ")
     for modello in (prima + ": {0}.", prima + ": {0}"):
         if motivo and modello in _TESTI:

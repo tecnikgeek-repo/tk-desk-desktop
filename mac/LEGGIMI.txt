@@ -9,6 +9,10 @@ ATTENZIONE ALLE TRUFFE
 Non dare mai ID e password a chi ti chiama o ti scrive dicendo di essere un tecnico, la banca o
 la polizia. Usa tk-desk solo con persone che conosci.
 
+Serve macOS 12 (Monterey) o più nuovo. Ci sono due pacchetti: «arm64» per i Mac con chip Apple
+(M1 e successivi), «x86_64» per i Mac con processore Intel. Quale hai: menu Apple → Informazioni
+su questo Mac.
+
 1. Trascina «tk-desk» sulla cartella «Applicazioni».
 2. Apri tk-desk da Applicazioni (o da Launchpad).
 

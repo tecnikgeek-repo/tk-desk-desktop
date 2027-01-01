@@ -17,7 +17,7 @@ a = Analysis(
     pathex=[ROOT],
     datas=[(LICENZE, "licenze")] if os.path.isdir(LICENZE) else [],
     # pynput sceglie il «motore» del sistema a runtime; aiortc e av caricano codec e moduli in modo dinamico
-    hiddenimports=["certifi", "tkdesk.tk_licenza", "tkdesk.tk_licenza_qt", "tkdesk.tk_aggiornamento", "tkdesk.prova", "tkdesk.audio", "sounddevice", "Quartz", "HIServices", "ApplicationServices",
+    hiddenimports=["certifi", "tkdesk.tk_licenza", "tkdesk.tk_licenza_qt", "tkdesk.tk_aggiornamento", "tkdesk.prova", "tkdesk.audio", "sounddevice", "Quartz", "AppKit", "HIServices", "ApplicationServices",
                    "pynput.keyboard._darwin", "pynput.mouse._darwin", "mss.darwin"]
                   + collect_submodules("aiortc") + collect_submodules("av") + collect_submodules("aioice"),
     excludes=["tkinter", "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtWebEngineCore", "PySide6.QtMultimedia",
@@ -26,7 +26,9 @@ a = Analysis(
 
 # componenti Qt non usati da un'app a widget
 DROP = ("QtQuick", "QtQml", "QtVirtualKeyboard", "QtPdf", "libqpdf", "QtWebEngine", "Qt3D", "QtMultimedia",
-        "QtNetwork", "QtOpenGL")
+        "QtNetwork", "QtOpenGL",
+        # X11 di Homebrew, preso dal runner Intel per la parte Linux di mss: sul Mac non serve e vuole macOS 14
+        "libX11", "libxcb", "libXau", "libXdmcp")
 a.binaries = [b for b in a.binaries if not any(k in b[0] for k in DROP)]
 a.datas = [d for d in a.datas if not any(k in d[0] for k in DROP)]
 
@@ -45,6 +47,7 @@ app = BUNDLE(
         "CFBundleShortVersionString": VERSION,
         "CFBundleVersion": VERSION,
         "NSHighResolutionCapable": True,
+        "LSMinimumSystemVersion": "12.0",  # controllato da controlla_macos_minimo.py
         # app in italiano: senza, macOS usa l'inglese per le sue parti (menu dell'app, Servizi, finestre di sistema)
         "CFBundleDevelopmentRegion": "it",
         "CFBundleLocalizations": ["it"],

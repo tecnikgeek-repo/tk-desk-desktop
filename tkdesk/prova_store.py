@@ -82,6 +82,14 @@ def run(fase, cartella):
         return esiste
     prova("icona_store", icona)
     prova("comandi_bloccati", util.comandi_bloccati)
+
+    def file_degli_appunti():
+        """Un file incollato lo deve trovare anche un programma fuori dal pacchetto (lo controlla il workflow)."""
+        p = os.path.join(util.cartella_appunti(), "prova-fase.txt")
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write(fase)
+        return p
+    prova("file_appunti", file_degli_appunti)
     with open(os.path.join(cartella, fase + ".json"), "w", encoding="utf-8") as fh:
         json.dump(esito, fh, ensure_ascii=False, indent=1)
     sys.exit(0)
