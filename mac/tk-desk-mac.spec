@@ -17,7 +17,7 @@ a = Analysis(
     pathex=[ROOT],
     datas=[(LICENZE, "licenze")] if os.path.isdir(LICENZE) else [],
     # pynput sceglie il «motore» del sistema a runtime; aiortc e av caricano codec e moduli in modo dinamico
-    hiddenimports=["certifi", "tkdesk.tk_licenza", "tkdesk.tk_licenza_qt", "tkdesk.tk_aggiornamento", "tkdesk.prova", "tkdesk.audio", "sounddevice", "Quartz", "HIServices", "ApplicationServices",
+    hiddenimports=["certifi", "tkdesk.tk_licenza", "tkdesk.tk_licenza_qt", "tkdesk.tk_aggiornamento", "tkdesk.prova", "tkdesk.audio", "sounddevice", "Quartz", "AppKit", "HIServices", "ApplicationServices",
                    "pynput.keyboard._darwin", "pynput.mouse._darwin", "mss.darwin"]
                   + collect_submodules("aiortc") + collect_submodules("av") + collect_submodules("aioice"),
     excludes=["tkinter", "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtWebEngineCore", "PySide6.QtMultimedia",

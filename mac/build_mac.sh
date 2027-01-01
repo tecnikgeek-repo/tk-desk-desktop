@@ -33,6 +33,7 @@ fi
 echo "== prove del motore (due tk-desk in locale, sessione WebRTC vera) e delle finestre"
 QT_QPA_PLATFORM=offscreen python tests/test_core.py
 QT_QPA_PLATFORM=offscreen python tests/test_finestre.py
+QT_QPA_PLATFORM=offscreen python tests/test_appunti.py
 
 echo "== icona"
 python tools_make_icon.py --iconset

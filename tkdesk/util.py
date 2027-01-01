@@ -216,6 +216,44 @@ def pulisci_in_arrivo():
         shutil.rmtree(path, ignore_errors=True)
 
 
+def cartella_appunti():
+    """File e immagini arrivati con copia e incolla: restano qui finché non li si incolla dove si vuole."""
+    path = os.path.join(data_dir(), "appunti")
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def pulisci_appunti(piu_vecchi_di=0):
+    """Toglie i file del copia e incolla: all'avvio tutti, durante il lavoro solo quelli di ore fa."""
+    import shutil
+    import time
+    path = os.path.join(data_dir(), "appunti")
+    try:
+        for nome in os.listdir(path):
+            voce = os.path.join(path, nome)
+            if time.time() - os.path.getmtime(voce) >= piu_vecchi_di:
+                shutil.rmtree(voce, ignore_errors=True)
+    except OSError:
+        pass
+
+
+def segna_cartella_come_scaricata(cartella):
+    """segna_come_scaricato() per tutto quello che c'è in una cartella."""
+    if IS_MAC:
+        try:
+            import subprocess
+            import time
+            subprocess.run(["/usr/bin/xattr", "-r", "-w", "com.apple.quarantine", f"0081;{int(time.time()):x};tk-desk;",
+                            cartella], capture_output=True, timeout=120)
+        except Exception as exc:
+            print("tk-desk: cartella non segnata come scaricata:", exc)
+        return
+    if IS_WIN:
+        for radice, _, file in os.walk(cartella):
+            for f in file:
+                segna_come_scaricato(os.path.join(radice, f))
+
+
 def segna_come_scaricato(percorso):
     """Un file arrivato da un altro computer è trattato come scaricato da internet: Windows lo apre con l'avviso
     di sicurezza (Mark-of-the-Web, ZoneId=3), il Mac con la quarantena di Gatekeeper. Linux non ha un segno
@@ -480,6 +518,19 @@ def mac_permessi(chiedi=False):
     return schermo, accesso
 
 
+def mac_chiedi_permesso(quale):
+    """Mac: la richiesta del sistema per UN permesso ("schermo" o "accessibilita"); mette tk-desk nell'elenco."""
+    try:
+        if quale == "schermo":
+            import Quartz
+            Quartz.CGRequestScreenCaptureAccess()
+        else:
+            import HIServices
+            HIServices.AXIsProcessTrustedWithOptions({HIServices.kAXTrustedCheckOptionPrompt: True})
+    except Exception as exc:
+        print("tk-desk: permesso non richiesto:", exc)
+
+
 def mac_ripristina_permessi():
     """Toglie le voci di tk-desk da «Registrazione schermo», «Accessibilità» e «Microfono» (quelle delle versioni
     vecchie restano ACCESE nelle Impostazioni ma non valgono per questa) e richiede subito i permessi.
@@ -508,29 +559,154 @@ def riavvia():
                          creationflags=0x00000008)
 
 
+def mac_appunti_bloccati():
+    """Mac recenti (dal 15.4): il sistema chiede conferma quando un programma legge gli appunti. Vero se per tk-desk
+    è su «Chiedi» o «Nega»: il copia e incolla verso l'altro computer si ferma lì. NSPasteboard.accessBehavior:
+    0 = predefinito, 1 = chiedi, 2 = consenti sempre, 3 = nega sempre."""
+    if not IS_MAC:
+        return False
+    try:
+        from AppKit import NSPasteboard
+        pb = NSPasteboard.generalPasteboard()
+        return bool(pb.respondsToSelector_("accessBehavior")) and int(pb.accessBehavior()) in (1, 3)
+    except Exception:
+        return False
+
+
+def win_comandi_bloccati(punto=None):
+    """Windows non lascia usare mouse e tastiera di un programma normale su quelli aperti come amministratore, né
+    sulla finestra di conferma del sistema. «amministratore», «sistema» (conferma o schermo bloccato) o "".
+    `punto` = dove si sta cliccando; senza, conta la finestra in primo piano."""
+    if not IS_WIN:
+        return ""
+    import ctypes
+    from ctypes import wintypes
+    u, k = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32")
+    a = ctypes.WinDLL("advapi32", use_last_error=True)
+    u.OpenInputDesktop.restype = ctypes.c_void_p
+    u.CloseDesktop.argtypes = [ctypes.c_void_p]
+    d = u.OpenInputDesktop(0, False, 0x0001)
+    if not d:
+        return "sistema"
+    u.CloseDesktop(d)
+    if ctypes.windll.shell32.IsUserAnAdmin():
+        return ""
+    u.WindowFromPoint.argtypes, u.WindowFromPoint.restype = [wintypes.POINT], ctypes.c_void_p
+    u.GetForegroundWindow.restype = ctypes.c_void_p
+    u.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD)]
+    hwnd = u.WindowFromPoint(wintypes.POINT(int(punto[0]), int(punto[1]))) if punto else u.GetForegroundWindow()
+    if not hwnd:
+        return ""
+    pid = wintypes.DWORD()
+    u.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    k.OpenProcess.restype = ctypes.c_void_p
+    k.CloseHandle.argtypes = [ctypes.c_void_p]
+    a.OpenProcessToken.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p)]
+    a.GetTokenInformation.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+                                      ctypes.POINTER(wintypes.DWORD)]
+    a.GetSidSubAuthorityCount.argtypes, a.GetSidSubAuthorityCount.restype = [ctypes.c_void_p], ctypes.POINTER(ctypes.c_ubyte)
+    a.GetSidSubAuthority.argtypes, a.GetSidSubAuthority.restype = [ctypes.c_void_p, wintypes.DWORD], ctypes.POINTER(wintypes.DWORD)
+    processo = k.OpenProcess(0x1000, False, pid.value)      # PROCESS_QUERY_LIMITED_INFORMATION
+    if not processo:
+        return ""
+    token = ctypes.c_void_p()
+    try:
+        if not a.OpenProcessToken(processo, 0x0008, ctypes.byref(token)):
+            # accesso negato (5): il programma ha più diritti di noi
+            return "amministratore" if ctypes.get_last_error() == 5 else ""
+        # livello di integrità: 0x3000 = alto (amministratore)
+        buf, serve = ctypes.create_string_buffer(256), wintypes.DWORD()
+        if not a.GetTokenInformation(token, 25, buf, 256, ctypes.byref(serve)):
+            return ""
+        sid = ctypes.cast(buf, ctypes.POINTER(ctypes.c_void_p))[0]
+        livello = a.GetSidSubAuthority(sid, a.GetSidSubAuthorityCount(sid)[0] - 1)[0]
+        return "amministratore" if livello >= 0x3000 else ""
+    finally:
+        if token:
+            k.CloseHandle(token)
+        k.CloseHandle(processo)
+
+
+def riavvia_amministratore():
+    """Windows: riapre tk-desk come amministratore (Windows chiede conferma). Vero se chi è davanti ha detto sì."""
+    import ctypes
+    exe = os.path.join(APP_ROOT, "python", "pythonw.exe")
+    if not os.path.isfile(exe):
+        exe = sys.executable
+    sh = ctypes.WinDLL("shell32").ShellExecuteW
+    sh.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_int]
+    sh.restype = ctypes.c_void_p
+    return (sh(None, "runas", exe, '"' + os.path.join(APP_ROOT, "run.py") + '"', APP_ROOT, 1) or 0) > 32
+
+
 def apri_impostazioni_mac(quale):
-    """Apre Impostazioni di Sistema → Privacy e sicurezza alla voce giusta ("schermo" o "accessibilita")."""
+    """Apre Impostazioni di Sistema → Privacy e sicurezza alla voce giusta ("schermo" o "accessibilita"; "privacy" =
+    l'elenco di tutte le voci)."""
     import subprocess
-    voce = "Privacy_ScreenCapture" if quale == "schermo" else "Privacy_Accessibility"
+    voce = {"schermo": "Privacy_ScreenCapture", "accessibilita": "Privacy_Accessibility"}.get(quale, "Privacy")
     subprocess.Popen(["open", f"x-apple.systempreferences:com.apple.preference.security?{voce}"])
+
+
+PASSANTE = None        # passante.Passante mentre qualcuno controlla questo computer
+
+
+def _objc():
+    """(libreria objc, indirizzo di objc_msgSend, NSWindow di un winId)"""
+    import ctypes
+    import ctypes.util
+    objc = ctypes.cdll.LoadLibrary(ctypes.util.find_library("objc"))
+    objc.sel_registerName.restype = ctypes.c_void_p
+    objc.sel_registerName.argtypes = [ctypes.c_char_p]
+    return objc, ctypes.cast(objc.objc_msgSend, ctypes.c_void_p).value
+
+
+def clic_attraverso(widget, si):
+    """I clic passano (o non passano più) a quello che c'è sotto la finestra, che resta visibile."""
+    if IS_WIN:
+        import ctypes
+        u = ctypes.WinDLL("user32")
+        u.GetWindowLongPtrW.argtypes, u.GetWindowLongPtrW.restype = [ctypes.c_void_p, ctypes.c_int], ctypes.c_ssize_t
+        u.SetWindowLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_ssize_t]
+        u.SetWindowLongPtrW.restype = ctypes.c_ssize_t
+        u.SetLayeredWindowAttributes.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_ubyte, ctypes.c_uint]
+        h, TRASPARENTE, STRATI = int(widget.winId()), 0x20, 0x80000
+        stile = u.GetWindowLongPtrW(h, -20)
+        if si:
+            u.SetWindowLongPtrW(h, -20, stile | TRASPARENTE | STRATI)
+            if not stile & STRATI:            # senza, una finestra appena resa «a strati» sparirebbe
+                u.SetLayeredWindowAttributes(h, 0, 255, 2)
+        else:
+            u.SetWindowLongPtrW(h, -20, stile & ~TRASPARENTE)
+    elif IS_MAC:
+        import ctypes
+        objc, invio = _objc()
+        finestra = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)(invio)(
+            int(widget.winId()), objc.sel_registerName(b"window"))
+        if finestra:
+            ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_bool)(invio)(
+                finestra, objc.sel_registerName(b"setIgnoresMouseEvents:"), bool(si))
+    else:
+        from PySide6.QtCore import Qt
+        if widget.windowHandle() is not None:
+            widget.windowHandle().setFlag(Qt.WindowType.WindowTransparentForInput, bool(si))
 
 
 def nascondi_dalla_cattura(widget):
     """La finestra resta visibile a chi è davanti al computer ma non compare nello schermo trasmesso
     (chat, barra «sei controllato», domande di tk-desk). Windows 10 2004+: WDA_EXCLUDEFROMCAPTURE;
     Mac: NSWindow.sharingType = NSWindowSharingNone. Linux: né X11 né Wayland hanno un modo per escludere una
-    finestra dalla cattura (sul portale decide il compositore): non si fa niente e le finestre si vedono."""
+    finestra dalla cattura (sul portale decide il compositore): non si fa niente e le finestre si vedono.
+    Queste finestre sono solo per chi è davanti: i clic di chi controlla le attraversano (passante.py)."""
+    widget.setProperty("tk_nascosta", True)
+    if PASSANTE is not None and PASSANTE.attivo:
+        PASSANTE.aggiungi(widget)
     try:
         import ctypes
         wid = int(widget.winId())
         if IS_WIN:
             ctypes.windll.user32.SetWindowDisplayAffinity(ctypes.c_void_p(wid), 0x11)
         elif IS_MAC:
-            import ctypes.util
-            objc = ctypes.cdll.LoadLibrary(ctypes.util.find_library("objc"))
-            objc.sel_registerName.restype = ctypes.c_void_p
-            objc.sel_registerName.argtypes = [ctypes.c_char_p]
-            indirizzo = ctypes.cast(objc.objc_msgSend, ctypes.c_void_p).value
+            objc, indirizzo = _objc()
             prendi = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)(indirizzo)
             imposta = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ulong)(indirizzo)
             finestra = prendi(wid, objc.sel_registerName(b"window"))   # winId su Mac = NSView

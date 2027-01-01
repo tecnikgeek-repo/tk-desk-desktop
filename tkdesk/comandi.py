@@ -14,6 +14,7 @@ Su Linux come su Windows (meta → tasto Super). Linux con X11: pynput; con Wayl
 (portale.py, la stessa sessione che dà lo schermo), coordinate del flusso dello schermo e keysym.
 """
 import sys
+import time
 
 from PySide6.QtCore import Qt
 
@@ -66,6 +67,7 @@ class Esecutore:
         self.schermo = {"left": 0, "top": 0, "width": 1920, "height": 1080}
         self.premuti = set()
         self.pulsanti = set()
+        self._ultimo_clic = None      # Mac: (tasto, quando, dove, quanti di fila)
         self._portale = portale
         self.wayland = portale is not None
         if not finto and not self.wayland:
@@ -106,11 +108,12 @@ class Esecutore:
             else:
                 self.mouse.position = p
         elif t == "mb":
-            if "x" in m:
-                p = self._punto(m["x"], m["y"])
-                if not self.finto:
-                    self.mouse.position = p
+            p = self._punto(m["x"], m["y"]) if "x" in m else None
             nome = {"l": "left", "r": "right", "m": "middle"}.get(m.get("b"), "left")
+            if not self.finto and sys.platform == "darwin":
+                return self._clic_mac(nome, bool(m.get("d")), p)
+            if p and not self.finto:
+                self.mouse.position = p
             if self.finto:
                 self.registro.append(("clic", nome, m.get("d")))
             else:
@@ -142,6 +145,26 @@ class Esecutore:
                 self.registro.append(("scrivi", c))
             else:
                 self.tastiera.type(c)
+
+    def _clic_mac(self, nome, giu, p):
+        """Mac: pynput rilegge la posizione subito dopo averla cambiata (può essere ancora quella vecchia) e non dice
+        al sistema che due clic vicini sono un doppio clic: file e cartelle non si aprivano."""
+        import Quartz
+        from AppKit import NSEvent
+        p = p or self.mouse.position
+        ora = time.monotonic()
+        if giu:
+            u = self._ultimo_clic
+            vicino = u and u[0] == nome and ora - u[1] <= NSEvent.doubleClickInterval() and \
+                abs(u[2][0] - p[0]) <= 4 and abs(u[2][1] - p[1]) <= 4
+            self._ultimo_clic = (nome, ora, p, u[3] + 1 if vicino else 1)
+        b = getattr(self._m.Button, nome)
+        (premi, lascia, _), numero = b.value
+        ev = Quartz.CGEventCreateMouseEvent(None, premi if giu else lascia, p, numero)
+        u = self._ultimo_clic
+        Quartz.CGEventSetIntegerValueField(ev, Quartz.kCGMouseEventClickState, u[3] if u and u[0] == nome else 1)
+        Quartz.CGEventPost(Quartz.kCGHIDEventTap, ev)
+        self.mouse._drag_button = b if giu else None      # lo spostamento col tasto giù è un trascinamento
 
     # ───── Linux con Wayland: portale RemoteDesktop
     def _p(self):

@@ -28,7 +28,14 @@ Canale dati «tk» (aperto da chi controlla), messaggi JSON:
   Dalla 1.1.0: {"t":"file-no","id":..} (file rifiutato o troppo grande: chi manda si ferma),
   {"t":"rec","on":1|0} (chi controlla sta registrando: il controllato vede «REC»). Le versioni di prima li ignorano.
 
-Appunti: passano solo se l'utente li ha accesi nelle Impostazioni (spenti di default), in entrambi i sensi.
+  Dalla 1.3.8 («funzioni» ≥ 2 in info / {"t":"funzioni"}; le versioni di prima li ignorano):
+  {"t":"appunti","s":testo,"h":html,"n":numero} → {"t":"appunti-ok","n":..,"ok":1|0};
+  {"t":"consenti","comandi":..,"appunti":..,"file":..} (cosa permette chi è davanti, lo decide solo lui);
+  gruppi di file e cartelle (vedi gruppi.py): gruppo, gruppo-ok, gruppo-no, gv, gruppo-fine, gruppo-fatto.
+
+Copia e incolla: dal computer che controlla parte solo quando si incolla (Ctrl+V, tasto «Incolla», tasto destro);
+dal controllato solo quello che viene copiato subito dopo un comando di chi controlla. Chi è davanti lo può togliere
+all'inizio («Accetta») e in ogni momento dalla barra; nelle Impostazioni si spegne del tutto.
 File in arrivo: restano in una cartella di attesa finché chi è davanti non li accetta, poi vanno sulla Scrivania
 segnati come scaricati da internet; oltre 2 GB si rifiutano.
 
@@ -52,6 +59,7 @@ from tkdesk import VERSION, centralino as ce, util
 from tkdesk import audio as au
 from tkdesk import pake
 from tkdesk.comandi import Esecutore
+from tkdesk.gruppi import Gruppi
 
 # STUN di Google: dice a ogni computer il suo indirizzo pubblico, per il collegamento diretto (vedi Leggimi)
 STUN = ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"]
@@ -62,6 +70,8 @@ ATTESA_STRETTA = 20          # secondi per ogni passo della stretta di mano (sfi
 INTERROTTA = ("La password non è stata verificata: i due computer non si sono scambiati tutti i messaggi. "
               "Controlla che tk-desk sia aperto una volta sola su tutti e due, poi riprova.")
 PEZZO_FILE = 16 * 1024
+FUNZIONI = 2                 # 2 = appunti con conferma e formattazione, gruppi di file, permessi
+LIMITE_APPUNTI = 2_000_000   # caratteri di testo in un messaggio (versioni di prima: 200.000)
 SCADENZA_PASSWORD = 600      # la monouso cambia da sola dopo 10 minuti senza collegamenti
 CONTROLLO_SCADENZA = 5       # ogni quanti secondi si guarda se è scaduta
 TENTATIVI_PER_BLOCCO = 3     # ogni 3 password sbagliate DALLO STESSO ID un blocco per quell'ID…
@@ -83,6 +93,13 @@ def nome_file_sicuro(nome):
     if os.path.splitext(n)[0].upper() in _RISERVATI:
         n = "_" + n
     return n or "file"
+
+
+def _intero(v):
+    try:
+        return int(v or 0)
+    except (TypeError, ValueError):
+        return 0
 
 
 def e_programma(nome):
@@ -191,7 +208,14 @@ class Segnali(QObject):
     fotogramma = Signal(str, bytes, int, int)     # chiave, RGB, larghezza, altezza
     # entrambi
     chat = Signal(str, str)                       # chiave/id, testo
-    appunti = Signal(str, str)                    # chiave/id, testo
+    appunti = Signal(str, str, dict)              # chiave/id, testo, {"h": html, "n": numero}
+    appunti_pronti = Signal(str, int, bool)       # chiave, numero, l'altro computer li ha presi
+    gruppo_in_arrivo = Signal(str, str, dict)     # chiave/id, gruppo, {scopo, quanti, totale, nomi}: da accettare
+    gruppo_avanzamento = Signal(str, str, object, object, bool)   # chiave/id, gruppo, fatti, totale, lo mando io
+    gruppo_ricevuto = Signal(str, str, str, list) # chiave/id, gruppo, scopo, percorsi
+    gruppo_esito = Signal(str, str, str, bool, str)   # chiave/id, gruppo, scopo, arrivato, motivo (mandato da me)
+    consenti = Signal(str, dict)                  # chiave, cosa permette chi è davanti all'altro computer
+    comandi_bloccati = Signal(str, str)           # id, «amministratore» | «sistema» (Windows)
     file_ricevuto = Signal(str, str)              # chiave/id, percorso
     file_in_arrivo = Signal(str, str, str, object)  # chiave/id, id del file, nome, dimensione: da accettare
     file_rifiutato = Signal(str, str, str)        # chiave/id, nome, motivo
@@ -221,12 +245,19 @@ class _Sessione:
         self.file_fermati = set()     # id dei file che l'altro ha rifiutato (si smette di mandarli)
         self.registra = None          # (container, stream) quando si registra
         self.occupato = False         # il disegno precedente non è ancora stato mostrato
+        self.permessi = {"comandi": True, "appunti": True, "file": True}   # li decide il computer controllato
+        self.fidata = False           # entrato con la password fissa: non c'è nessuno davanti a rispondere
+        self.funzioni = 0             # cosa sa fare la tk-desk dall'altra parte
+        self.ultimo_input = 0.0       # controllato: quando è arrivato l'ultimo clic o tasto
+        self.blocco_visto = 0.0
+        self.copiato = -1e9           # chi controlla: ultimo clic o Ctrl+C fatto sull'altro computer
+        self.gruppi_in, self.gruppi_out, self.pezzi_gruppo = {}, {}, {}
         self.voce = False             # chiamata vocale in corso
         self.voce_mia = False         # io ho chiesto (o accettato) la chiamata
         self.voce_remota = False      # l'altro l'ha chiesta (o accettata)
 
 
-class Motore:
+class Motore(Gruppi):
     def __init__(self, impostazioni, sorgente_factory=None, esecutore=None, centralino=None, audio=None):
         self.imp = impostazioni
         self.s = Segnali()
@@ -247,7 +278,9 @@ class Motore:
         self._sbagliate_tutte = []    # quando (monotonic), tutti gli ID insieme, nell'ultima ora
         self._bloccato_fino = 0.0     # blocco per tutti (troppe sbagliate da tanti ID)
         self._contatore = 0
+        self._appunti_in_attesa = None
         self.attivo = True
+        self.prima_del_mouse = None   # finestra principale: passante.prima (clic attraverso la barra)
         self._migra_segreti()
         self.su_principale = sys.platform == "darwin" and esecutore is None
         self.loop = asyncio.new_event_loop()
@@ -571,25 +604,30 @@ class Motore:
 
     async def _chiedi_conferma(self, da, nome):
         """Finestra «… vuole controllare questo computer — Accetta / Rifiuta» sul computer controllato.
-        Senza risposta entro ATTESA_CONFERMA secondi vale come rifiuto."""
+        Ritorna i permessi dati a chi entra, None se rifiutato o senza risposta entro ATTESA_CONFERMA secondi."""
         rid = secrets.token_hex(6)
         fut = self.loop.create_future()
         self._richieste[rid] = (fut, da)
         self.s.richiesta_accesso.emit(rid, da, nome)
         try:
-            return bool(await asyncio.wait_for(fut, ATTESA_CONFERMA))
+            return await asyncio.wait_for(fut, ATTESA_CONFERMA)
         except asyncio.TimeoutError:
-            return False
+            return None
         finally:
             self._richieste.pop(rid, None)
             self.s.richiesta_chiusa.emit(rid)
 
-    def rispondi_accesso(self, rid, accetta):
-        """Dalla finestra di conferma (thread della finestra)."""
+    def _permessi_iniziali(self, scelti=None):
+        p = {"comandi": True, "appunti": self.appunti_attivi(), "file": True}
+        p.update({k: bool(v) for k, v in (scelti or {}).items() if k in p})
+        return p
+
+    def rispondi_accesso(self, rid, accetta, permessi=None):
+        """Dalla finestra di conferma (thread della finestra). `permessi` = {comandi, appunti, file}."""
         def fai():
             voce = self._richieste.get(rid)
             if voce and not voce[0].done():
-                voce[0].set_result(bool(accetta))
+                voce[0].set_result(self._permessi_iniziali(permessi) if accetta else None)
         self.loop.call_soon_threadsafe(fai)
 
     async def _chiamata_in_arrivo(self, da, d):
@@ -617,9 +655,11 @@ class Motore:
              "versione": str(offerta.get("versione", ""))[:20]}
         if (self._entrate and da not in self._entrate) or self._richieste:
             return await self._rifiuta(da, "occupato", n=n)
+        permessi = self._permessi_iniziali()
         if not con_fissa:
             # con la monouso decide sempre chi è davanti al computer (difesa dalle truffe al telefono)
-            if not await self._chiedi_conferma(da, d["nome"]):
+            permessi = await self._chiedi_conferma(da, d["nome"])
+            if permessi is None:
                 await self._rinnova_password()   # chi aveva la password non può riprovare
                 return await self._rifiuta(da, "rifiutato", n=n)
             if not self.attivo or (self._entrate and da not in self._entrate):
@@ -630,6 +670,7 @@ class Motore:
         pc = RTCPeerConnection(RTCConfiguration([RTCIceServer(u) for u in STUN] + await self._ponte()))
         sess = _Sessione(da, da, pc)
         sess.info = {"nome": d.get("nome", ""), "piattaforma": d.get("piattaforma", ""), "fissa": con_fissa}
+        sess.permessi, sess.fidata = permessi, con_fissa
         sess.sorgente = (self._sorgente_factory or _sorgente_vera)()
         sess.esecutore = self._esecutore or (None if self.su_principale else Esecutore())
         self._entrate[da] = sess
@@ -725,7 +766,58 @@ class Motore:
         schermo, accesso = mac_permessi()
         return {"t": "info", "schermi": sess.sorgente.schermi, "attivo": sess.sorgente.indice,
                 "nome": self._nome(), "piattaforma": piattaforma(), "versione": VERSION,
-                "permessi": {"schermo": schermo, "accesso": accesso}}
+                "permessi": {"schermo": schermo, "accesso": accesso},
+                "funzioni": FUNZIONI, "consenti": dict(sess.permessi), "appunti_qui": self._appunti_possibili()}
+
+    @staticmethod
+    def _appunti_possibili():
+        """Linux con Wayland: un programma in sottofondo non può leggere né cambiare gli appunti."""
+        from tkdesk.portale import e_wayland
+        return not e_wayland()
+
+    def rimanda_info(self):
+        """Permessi del sistema cambiati durante un controllo (guida per chi è davanti): chi controlla lo sa subito."""
+        def fai():
+            for s in self._entrate.values():
+                self._manda(s, self._info_schermi(s))
+        self.loop.call_soon_threadsafe(fai)
+
+    def permessi(self, id_):
+        s = self._entrate.get(id_)
+        return dict(s.permessi) if s else {}
+
+    def fidata(self, id_):
+        s = self._entrate.get(id_)
+        return bool(s and s.fidata)
+
+    def consenti(self, id_, cosa, si):
+        """Dalla barra del controllato: dà o toglie mouse e tastiera, copia e incolla, file."""
+        async def fai():
+            s = self._entrate.get(id_)
+            if not s or cosa not in s.permessi:
+                return
+            s.permessi[cosa] = bool(si)
+            if cosa == "comandi" and not si:
+                if s.esecutore is None:
+                    self.s.comando.emit({"t": "rilascia"}, {})
+                else:
+                    await self.loop.run_in_executor(self._fila_comandi, s.esecutore.rilascia_tutto)
+            self._manda(s, {"t": "consenti", **s.permessi})
+        self._nel_ciclo(fai())
+
+    def appunti_consentiti(self, chiave):
+        """Il copia e incolla è permesso in questa sessione?"""
+        s = self._sessione(chiave)
+        return bool(s and self.appunti_attivi() and s.permessi["appunti"])
+
+    def comandato_da_poco(self, id_, secondi=6.0):
+        """Chi controlla ha appena cliccato o premuto un tasto? (gli appunti che cambiano sono suoi)"""
+        s = self._entrate.get(id_)
+        return bool(s and time.monotonic() - s.ultimo_input < secondi)
+
+    def funzioni(self, chiave):
+        s = self._sessione(chiave)
+        return s.funzioni if s else 0
 
     def avviso(self, chiave, testo):
         """Dal controllato a chi controlla: un problema da mostrare (es. comandi del mouse rifiutati)."""
@@ -740,6 +832,10 @@ class Motore:
             return
         t = d.get("t")
         if t in ("mm", "mb", "mw", "k", "c"):
+            if not sess.permessi["comandi"]:
+                return
+            if t in ("k", "c") or (t == "mb" and d.get("d")):
+                sess.ultimo_input = time.monotonic()
             if sess.esecutore is None:
                 self.s.comando.emit(d, dict(sess.sorgente.attuale))
                 return
@@ -750,9 +846,12 @@ class Motore:
         elif t == "schermo":
             sess.sorgente.scegli(int(d.get("i", 0)))
             self._manda(sess, self._info_schermi(sess))
+        elif t == "funzioni":
+            sess.funzioni = _intero(d.get("v"))
         elif t == "appunti":
-            if self.appunti_attivi():
-                self.s.appunti.emit(sess.chiave, str(d.get("s", ""))[:200000])
+            await self._appunti_arrivati(sess, d)
+        elif self._messaggio_gruppo(sess, d):
+            pass
         elif t == "chat":
             self.s.chat.emit(sess.chiave, str(d.get("s", ""))[:4000])
         elif t in ("file", "file-fine", "file-no"):
@@ -764,11 +863,50 @@ class Motore:
         elif t == "fine":
             await self._chiudi(sess, "chiusa dall'altro computer", avvisa=False)
 
-    @staticmethod
-    def _esegui_comando(sess, d):
-        if not sess.chiusa:      # sessione finita mentre aspettava in fila: non deve restare premuto niente
-            sess.esecutore.schermo = sess.sorgente.attuale
-            sess.esecutore.esegui(d)
+    def _esegui_comando(self, sess, d):
+        if sess.chiusa or not sess.permessi["comandi"]:
+            return               # sessione finita mentre aspettava in fila: non deve restare premuto niente
+        es = sess.esecutore
+        es.schermo = sess.sorgente.attuale
+        punto = es._punto(d["x"], d["y"]) if d.get("t") in ("mm", "mb") and "x" in d else None
+        if self.prima_del_mouse and d.get("t") in ("mm", "mb", "mw"):
+            self.prima_del_mouse(punto)
+        es.esegui(d)
+        # Windows ignora in silenzio i comandi verso i programmi aperti come amministratore: chi è davanti va avvisato
+        if (util.IS_WIN and not es.finto and d.get("d") and d.get("t") in ("mb", "k")
+                and time.monotonic() - sess.blocco_visto > 1.0):
+            sess.blocco_visto = time.monotonic()
+            blocco = util.win_comandi_bloccati(punto)
+            if blocco:
+                self.s.comandi_bloccati.emit(sess.remoto, blocco)
+
+    async def _appunti_arrivati(self, sess, d):
+        n = _intero(d.get("n"))
+        if not self.appunti_attivi() or not sess.permessi["appunti"]:
+            if n:
+                self._manda(sess, {"t": "appunti-ok", "n": n, "ok": 0})
+            return
+        controllato = self._entrate.get(sess.remoto) is sess
+        pronti = threading.Event()
+        if controllato and sess.esecutore is not None:
+            # la finestra li mette negli appunti in un altro thread: i tasti che arrivano dopo (Ctrl+V) aspettano
+            self._fila_comandi.submit(pronti.wait, 0.8)
+        self._appunti_in_attesa = pronti
+        self.s.appunti.emit(sess.chiave, str(d.get("s", ""))[:LIMITE_APPUNTI],
+                            {"h": str(d.get("h") or "")[:LIMITE_APPUNTI], "n": n})
+
+    def appunti_messi(self, chiave, n, ok):
+        """Dalla finestra: gli appunti arrivati sono a posto (o no)."""
+        if self._appunti_in_attesa is not None:
+            self._appunti_in_attesa.set()
+        if n:
+            self.manda(chiave, {"t": "appunti-ok", "n": n, "ok": 1 if ok else 0})
+
+    def _consentito(self, sess, d):
+        nuovi = {k: bool(d[k]) for k in sess.permessi if k in d}
+        if nuovi:
+            sess.permessi.update(nuovi)
+            self.s.consenti.emit(sess.chiave, dict(sess.permessi))
 
     # ───────────────────────────────────────── lato di chi CONTROLLA
     def connetti(self, id_remoto, password, chiave_salvata=""):
@@ -940,14 +1078,25 @@ class Motore:
         t = d.get("t")
         if t == "info":
             prima = bool(sess.info.get("schermi"))
-            sess.info.update({k: d.get(k) for k in ("schermi", "attivo", "nome", "piattaforma", "versione", "permessi")})
+            sess.info.update({k: d.get(k) for k in ("schermi", "attivo", "nome", "piattaforma", "versione", "permessi",
+                                                  "appunti_qui")})
+            sess.funzioni = _intero(d.get("funzioni"))
+            if not prima and sess.funzioni:
+                self._manda(sess, {"t": "funzioni", "v": FUNZIONI})
             if not prima:
                 self.s.sessione_aperta.emit(sess.chiave, dict(sess.info))
             else:
                 self.s.stato_chiamata.emit(sess.chiave, "schermi")
+            if isinstance(d.get("consenti"), dict):
+                self._consentito(sess, d["consenti"])
         elif t == "appunti":
-            if self.appunti_attivi():
-                self.s.appunti.emit(sess.chiave, str(d.get("s", ""))[:200000])
+            await self._appunti_arrivati(sess, d)
+        elif t == "appunti-ok":
+            self.s.appunti_pronti.emit(sess.chiave, _intero(d.get("n")), bool(d.get("ok")))
+        elif t == "consenti":
+            self._consentito(sess, d)
+        elif self._messaggio_gruppo(sess, d):
+            pass
         elif t == "chat":
             self.s.chat.emit(sess.chiave, str(d.get("s", ""))[:4000])
         elif t in ("file", "file-fine", "file-no"):
@@ -987,13 +1136,19 @@ class Motore:
                 self._manda(s, dati)
         self.loop.call_soon_threadsafe(fai)
 
-    # ── appunti condivisi: solo se accesi nelle Impostazioni (spenti di default)
+    # ── copia e incolla: si spegne nelle Impostazioni (voce «copia_incolla», accesa di default)
     def appunti_attivi(self):
-        return bool(self.imp.value("appunti", False))
+        return bool(self.imp.value("copia_incolla", True))
 
-    def manda_appunti(self, chiave, testo):
-        if self.appunti_attivi() and testo:
+    def manda_appunti(self, chiave, testo, html="", n=0):
+        if not testo or not self.appunti_consentiti(chiave):
+            return False
+        if self.funzioni(chiave) >= 2:
+            self.manda(chiave, {"t": "appunti", "s": str(testo)[:LIMITE_APPUNTI], "n": n,
+                                **({"h": html} if html and len(html) <= LIMITE_APPUNTI else {})})
+        else:
             self.manda(chiave, {"t": "appunti", "s": str(testo)[:200000]})
+        return True
 
     def chiudi(self, chiave, motivo="Sessione chiusa."):
         s = self._sessione(chiave)
@@ -1013,6 +1168,7 @@ class Motore:
             await self._in_thread(self.audio.ferma)
         for fid in list(sess.file_in):
             self._scarta_file(sess, fid, avvisa=False)   # i file non ancora accettati non arrivano
+        self._chiudi_gruppi(sess)
         if self._uscite.get(sess.chiave) is sess:
             await self._segnala_uso(sess)
         try:
@@ -1077,6 +1233,10 @@ class Motore:
             return
         if t == "file":
             nome = nome_file_sicuro(d.get("n", "file"))
+            if not sess.permessi["file"]:
+                sess.file_scartati.add(fid)
+                self._manda(sess, {"t": "file-no", "id": fid, "n": nome, "motivo": "l'altra persona non permette i file"})
+                return
             try:
                 totale = int(d.get("size", 0))
             except (TypeError, ValueError):
@@ -1090,7 +1250,9 @@ class Motore:
                 return
             # finché chi è davanti non accetta, il file resta nella cartella di attesa (non sulla Scrivania)
             attesa = os.path.join(util.cartella_in_arrivo(), secrets.token_hex(8) + ".part")
-            sess.file_in[fid] = [open(attesa, "wb"), attesa, nome, totale, 0, None, False]
+            sess.file_in[fid] = [open(attesa, "wb"), attesa, nome, totale, 0, True if sess.fidata else None, False]
+            if sess.fidata:      # password fissa: davanti non c'è nessuno che possa dire «Accetta»
+                return
             self.s.file_in_arrivo.emit(sess.chiave, fid, nome, totale)
             return
         voce = sess.file_in.get(fid)                # file-fine
@@ -1101,6 +1263,8 @@ class Motore:
 
     def _pezzo_file(self, sess, dati):
         fid = dati[:8].decode("ascii", "replace")
+        if fid in sess.pezzi_gruppo:
+            return self._pezzo_gruppo(sess, fid, dati)
         voce = sess.file_in.get(fid)
         if not voce:
             return

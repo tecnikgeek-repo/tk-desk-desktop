@@ -118,6 +118,9 @@ Write-Host "   prove del motore OK (WebRTC, conferma locale, password che cambia
 $out = & "$py\python.exe" "$stage\tests\test_finestre.py" 2>&1 | Out-String
 if ($LASTEXITCODE -ne 0) { throw "Prove delle finestre fallite:`n$out" }
 Write-Host "   prove delle finestre OK (benvenuto, licenze, informazioni, impostazioni, Accetta/Rifiuta)"
+$out = & "$py\python.exe" "$stage\tests\test_appunti.py" 2>&1 | Out-String
+if ($LASTEXITCODE -ne 0) { throw "Prove del copia e incolla fallite:`n$out" }
+Write-Host "   prove del copia e incolla OK (testo, immagini, file, cartelle, permessi, clic attraverso la barra, guide)"
 $ErrorActionPreference = 'Stop'
 Remove-Item "$stage\tests" -Recurse -Force
 Remove-Item "$py\python.exe"

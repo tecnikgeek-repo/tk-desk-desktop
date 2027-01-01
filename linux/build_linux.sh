@@ -63,6 +63,9 @@ if [ "${SKIP_CORE_TEST:-0}" != "1" ]; then
     QT_QPA_PLATFORM=offscreen python tests/test_finestre.py > "dist/test-finestre-linux-$ARCH.txt" 2>&1 || {
         tail -n 40 "dist/test-finestre-linux-$ARCH.txt"; echo "PROVE DELLE FINESTRE FALLITE"; exit 1; }
     tail -n 1 "dist/test-finestre-linux-$ARCH.txt"
+    QT_QPA_PLATFORM=offscreen python tests/test_appunti.py > "dist/test-appunti-linux-$ARCH.txt" 2>&1 || {
+        tail -n 60 "dist/test-appunti-linux-$ARCH.txt"; echo "PROVE DEL COPIA E INCOLLA FALLITE"; exit 1; }
+    tail -n 1 "dist/test-appunti-linux-$ARCH.txt"
 fi
 
 echo "== programma"
