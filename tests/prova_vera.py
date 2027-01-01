@@ -74,7 +74,8 @@ def main():
           "| schermo", app.primaryScreen().geometry(), flush=True)
     sotto = QWidget(None, Qt.WindowType.FramelessWindowHint)
     sotto.setObjectName("SOTTO")
-    sotto.setGeometry(app.primaryScreen().availableGeometry())
+    # un po' più bassa dello schermo: su Linux una finestra a schermo intero sta sopra a tutto, barra compresa
+    sotto.setGeometry(app.primaryScreen().availableGeometry().adjusted(0, 0, 0, -60))
     sotto.show()
     barra = A.Barra()
     barra.mostra("Questo computer è controllato da Prova")

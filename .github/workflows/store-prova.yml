@@ -85,7 +85,10 @@ jobs:
             Invoke-CommandInDesktopPackage -PackageFamilyName $p.PackageFamilyName -AppId TkDesk -Command "$($p.InstallLocation)\tk-desk.exe" -Args $argomenti
             foreach ($i in 1..75) { if (Test-Path $atteso) { break }; Start-Sleep 2 }
             if (-not (Test-Path $atteso)) { Get-ChildItem $D | Out-Host; Get-Content "$D\*.log" | Write-Host; throw "nessuna risposta: $argomenti" }
-            Start-Sleep 3
+            # finito il lavoro il programma ci mette qualche secondo a chiudersi: aggiornandolo prima Windows rifiuta
+            foreach ($i in 1..30) { if (-not (Get-Process tk-desk -ErrorAction SilentlyContinue)) { break }; Start-Sleep 1 }
+            if (Get-Process tk-desk -ErrorAction SilentlyContinue) { throw "tk-desk resta aperto: $argomenti" }
+            Start-Sleep 2
           }
           function Prova($fase) {
             Lancia "--prova-store $fase `"$D`"" "$D\$fase.json"
