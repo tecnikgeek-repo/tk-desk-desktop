@@ -1,0 +1,32 @@
+name: Prova vera
+on:
+  push:
+    branches: [prova-vera]
+jobs:
+  prova:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install -q pyside6-essentials certifi "aiortc<1.18" mss pynput numpy sounddevice cryptography
+      - name: desktop vero
+        run: python -u tests/prova_vera.py foto
+        env:
+          PYTHONUTF8: '1'
+      - name: finestre e motore
+        if: always()
+        run: python -u tests/test_appunti.py
+        env:
+          PYTHONUTF8: '1'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: foto-${{ matrix.os }}
+          path: foto
