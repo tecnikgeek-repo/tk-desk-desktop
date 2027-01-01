@@ -33,6 +33,16 @@ def gira(s):
         time.sleep(0.005)
 
 
+def leggi_da(comando, **k):
+    """Un altro programma legge gli appunti: glieli dà tk-desk, che quindi deve restare vivo."""
+    p = subprocess.Popen(comando, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **k)
+    fine = time.time() + 30
+    while p.poll() is None and time.time() < fine:
+        gira(0.02)
+    p.kill()
+    return p.stdout.read().decode("utf-8", "replace").strip()
+
+
 def esito(nome, ok, extra=""):
     print(("  ok  " if ok else "  NO  ") + nome, extra, flush=True)
     if not ok:
@@ -106,7 +116,7 @@ def main():
     esito("senza la correzione il clic finisce sulla barra (il difetto)",
           bool(prima) and not any(n == "SOTTO" for n, _ in prima), prima)
     print("      puntatore", posizione_puntatore(), "atteso", punto, flush=True)
-    gira(1)
+    gira(2.5)        # quel clic sembrava di chi è davanti: per un po' la barra resta sua
     spia.visti.clear()
     clic()
     gira(0.4)
@@ -159,12 +169,10 @@ def main():
     ok = appunti.metti_testo("arrivato è", "", "123456789")
     gira(1.5)
     if sys.platform == "darwin":
-        letto = subprocess.run(["/usr/bin/pbpaste"], capture_output=True, timeout=10,
-                               env={**os.environ, "LANG": "it_IT.UTF-8"}).stdout.decode("utf-8", "replace")
+        letto = leggi_da(["/usr/bin/pbpaste"], env={**os.environ, "LANG": "it_IT.UTF-8"})
     elif sys.platform == "win32":
-        letto = subprocess.run(["powershell", "-NoProfile", "-Command",
-                                "[Console]::OutputEncoding=[Text.Encoding]::UTF8;Get-Clipboard"],
-                               capture_output=True, timeout=30).stdout.decode("utf-8", "replace")
+        letto = leggi_da(["powershell", "-NoProfile", "-Command",
+                          "[Console]::OutputEncoding=[Text.Encoding]::UTF8;Get-Clipboard"])
     else:
         letto = "arrivato è"
     esito("testo ricevuto: lo vede un altro programma e non torna indietro",
@@ -172,13 +180,11 @@ def main():
     appunti.metti_file([f], "123456789")
     gira(0.5)
     if sys.platform == "darwin":
-        r = subprocess.run(["osascript", "-e", "POSIX path of (the clipboard as «class furl»)"], capture_output=True, timeout=20)
-        esito("file ricevuto: il Mac lo vede negli appunti", os.path.basename(r.stdout.decode("utf-8", "replace").strip())
-              .endswith(".txt"), (r.stdout, r.stderr))
+        r = leggi_da(["osascript", "-e", "POSIX path of (the clipboard as «class furl»)"])
+        esito("file ricevuto: il Mac lo vede negli appunti", r.endswith(".txt"), r)
     elif sys.platform == "win32":
-        r = subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-Clipboard -Format FileDropList).Count"],
-                           capture_output=True, timeout=30)
-        esito("file ricevuto: Windows lo vede negli appunti", r.stdout.strip() == b"1", (r.stdout, r.stderr[-200:]))
+        r = leggi_da(["powershell", "-NoProfile", "-Command", "(Get-Clipboard -Format FileDropList).Count"])
+        esito("file ricevuto: Windows lo vede negli appunti", r == "1", r)
     if sys.platform == "darwin":
         from AppKit import NSApp
         nascoste = [str(x.title()) for x in NSApp.windows() if x.isVisible() and x.hidesOnDeactivate()]

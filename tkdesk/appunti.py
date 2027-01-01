@@ -7,6 +7,7 @@ Chi è CONTROLLATO: parte solo quello che viene copiato subito dopo un clic o un
 (copiare un file da una cartella all'altra dello stesso computer non lo fa viaggiare due volte).
 """
 # Copyright (C) 2026 Pietro De Filippis (TecnikGeek) — AGPL-3.0-or-later, vedi COPYING
+import json
 import os
 import secrets
 import time
@@ -16,10 +17,12 @@ from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication
 
 from tkdesk import util
+from tkdesk.sessione import LIMITE_APPUNTI, LIMITE_MESSAGGIO
 
 MARCA = "application/x-tk-desk"       # contenuto messo da tk-desk: non si rimanda indietro
 RISERVATI = ("ExcludeClipboardContentFromMonitorProcessing", "org.nspasteboard.ConcealedType",
              "x-kde-passwordManagerHint")     # i gestori di password segnano così quello che copiano
+TROPPO_LUNGO = "Il testo copiato è troppo lungo per il copia e incolla: salvalo in un file e manda quello."
 ATTESA_COPIA = 3.0                    # secondi: dopo Ctrl+C di là si aspetta quello che arriva
 
 
@@ -27,6 +30,9 @@ def leggi(mime):
     """{"tipo": "file", percorsi} · {"tipo": "testo", s, h} · {"tipo": "immagine", img} · None"""
     if mime is None:
         return None
+    percorsi = _file_mac(mime)
+    if percorsi:
+        return {"tipo": "file", "percorsi": percorsi}
     if mime.hasUrls():
         urls = mime.urls()
         percorsi = [u.toLocalFile() for u in urls if u.isLocalFile() and os.path.exists(u.toLocalFile())]
@@ -39,6 +45,22 @@ def leggi(mime):
         if not img.isNull():
             return {"tipo": "immagine", "img": img}
     return None
+
+
+def _file_mac(mime):
+    """Mac: file copiati, letti dal sistema. Il Finder e altri programmi li indicano con un riferimento interno
+    (file:///.file/id=…) che Qt non sempre traduce nel percorso vero."""
+    if not util.IS_MAC or QApplication.platformName() != "cocoa" or mime.hasFormat(MARCA):
+        return []
+    try:
+        from AppKit import NSURL, NSPasteboard
+        url = NSPasteboard.generalPasteboard().readObjectsForClasses_options_(
+            [NSURL], {"NSPasteboardURLReadingFileURLsOnlyKey": True}) or []
+        percorsi = [str((u.filePathURL() or u).path()) for u in url]
+        return percorsi if all(os.path.exists(p) for p in percorsi) else []
+    except Exception as exc:
+        print("tk-desk: file copiati non letti:", exc)
+        return []
 
 
 def riservato(mime):
@@ -165,7 +187,17 @@ class CopiaIncolla(QObject):
         cosa = leggi(mime)
         for id_ in self.m.sessioni_entrata():
             if cosa and self.m.appunti_consentiti(id_) and self.m.comandato_da_poco(id_):
-                self._invia(id_, cosa)
+                if self._troppo_lungo(id_, cosa):
+                    self.m.avviso(id_, TROPPO_LUNGO)
+                else:
+                    self._invia(id_, cosa)
+
+    def _troppo_lungo(self, chiave, cosa):
+        if cosa["tipo"] != "testo":
+            return False
+        if self.m.funzioni(chiave) >= 2:
+            return len(cosa["s"]) > LIMITE_APPUNTI
+        return len(json.dumps(cosa["s"])) > LIMITE_MESSAGGIO     # le versioni di prima non lo prendono a pezzi
 
     def _invia(self, chiave, cosa):
         """Manda un contenuto; ritorna ("n", numero) o ("g", gruppo) per riconoscere la conferma, None se niente."""
@@ -211,13 +243,16 @@ class CopiaIncolla(QObject):
         if vecchio and cosa["tipo"] != "testo":
             sessione._avviso("Per incollare file e immagini va aggiornata tk-desk sull'altro computer.")
             return True
+        if self._troppo_lungo(k, cosa):
+            sessione._avviso(TROPPO_LUNGO)
+            return True
         if cosa["tipo"] != "testo" and st.mandato == self.serie:
             return False                    # già mandati: di là sono ancora negli appunti
         rif = self._invia(k, cosa)
         if rif is None:
             return False
         st.attesa = {rif[0]: rif[1], "tasti": tasti, "serie": self.serie, "tipo": cosa["tipo"],
-                     "scade": time.monotonic() + (6 if cosa["tipo"] == "testo" else 4 * 3600)}
+                     "scade": time.monotonic() + (8 + len(cosa["s"]) / 20000 if cosa["tipo"] == "testo" else 4 * 3600)}
         if vecchio:
             QTimer.singleShot(300, lambda: self._pronto(k, "n", rif[1], True, ""))
         elif cosa["tipo"] == "file":
@@ -235,7 +270,7 @@ class CopiaIncolla(QObject):
         if cosa["tipo"] == "file":
             self.p.sessioni[chiave].avviso_stato("Per incollare di là i file copiati qui usa Ctrl+V o il tasto «Incolla».")
             return
-        if cosa["tipo"] == "immagine" and self.m.funzioni(chiave) < 2:
+        if self._troppo_lungo(chiave, cosa) or cosa["tipo"] == "immagine" and self.m.funzioni(chiave) < 2:
             return
         if self._invia(chiave, cosa):
             st.mandato = self.serie

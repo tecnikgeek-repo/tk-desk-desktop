@@ -71,7 +71,8 @@ INTERROTTA = ("La password non è stata verificata: i due computer non si sono s
               "Controlla che tk-desk sia aperto una volta sola su tutti e due, poi riprova.")
 PEZZO_FILE = 16 * 1024
 FUNZIONI = 2                 # 2 = appunti con conferma e formattazione, gruppi di file, permessi
-LIMITE_APPUNTI = 2_000_000   # caratteri di testo in un messaggio (versioni di prima: 200.000)
+LIMITE_APPUNTI = 1_000_000   # caratteri di testo del copia e incolla
+LIMITE_MESSAGGIO = 60_000    # byte in un messaggio: aiortc dalla 1.16 e i telefoni rifiutano quelli oltre 64 KB
 SCADENZA_PASSWORD = 600      # la monouso cambia da sola dopo 10 minuti senza collegamenti
 CONTROLLO_SCADENZA = 5       # ogni quanti secondi si guarda se è scaduta
 TENTATIVI_PER_BLOCCO = 3     # ogni 3 password sbagliate DALLO STESSO ID un blocco per quell'ID…
@@ -250,6 +251,7 @@ class _Sessione:
         self.funzioni = 0             # cosa sa fare la tk-desk dall'altra parte
         self.ultimo_input = 0.0       # controllato: quando è arrivato l'ultimo clic o tasto
         self.blocco_visto = 0.0
+        self.a_pezzi = [None, [], 0]  # messaggio lungo in arrivo: codice, pezzi, caratteri
         self.copiato = -1e9           # chi controlla: ultimo clic o Ctrl+C fatto sull'altro computer
         self.gruppi_in, self.gruppi_out, self.pezzi_gruppo = {}, {}, {}
         self.voce = False             # chiamata vocale in corso
@@ -826,9 +828,8 @@ class Motore(Gruppi):
     async def _messaggio_controllato(self, sess, m):
         if isinstance(m, (bytes, bytearray)):
             return self._pezzo_file(sess, bytes(m))
-        try:
-            d = json.loads(m)
-        except ValueError:
+        d = self._ricomponi(sess, m)
+        if d is None:
             return
         t = d.get("t")
         if t in ("mm", "mb", "mw", "k", "c"):
@@ -1071,9 +1072,8 @@ class Motore(Gruppi):
     async def _messaggio_controllore(self, sess, m):
         if isinstance(m, (bytes, bytearray)):
             return self._pezzo_file(sess, bytes(m))
-        try:
-            d = json.loads(m)
-        except ValueError:
+        d = self._ricomponi(sess, m)
+        if d is None:
             return
         t = d.get("t")
         if t == "info":
@@ -1120,10 +1120,41 @@ class Motore(Gruppi):
 
     def _manda(self, sess, dati):
         try:
-            if sess.canale is not None and sess.canale.readyState == "open":
-                sess.canale.send(json.dumps(dati, separators=(",", ":")) if isinstance(dati, dict) else dati)
-        except Exception:
-            pass
+            if sess.canale is None or sess.canale.readyState != "open":
+                return
+            if isinstance(dati, dict):
+                dati = json.dumps(dati, separators=(",", ":"))
+                if len(dati) > LIMITE_MESSAGGIO and sess.funzioni >= 2:
+                    mid, passo = secrets.token_hex(4), LIMITE_MESSAGGIO // 2 - 100    # le virgolette raddoppiano
+                    for i in range(0, len(dati), passo):
+                        sess.canale.send(json.dumps({"t": "pz", "i": mid, "s": dati[i:i + passo],
+                                                     "u": int(i + passo >= len(dati))}, separators=(",", ":")))
+                    return
+            sess.canale.send(dati)
+        except Exception as exc:
+            _diagnosi(f"messaggio non mandato: {exc!r}")
+
+    @staticmethod
+    def _ricomponi(sess, m):
+        """Messaggio JSON arrivato, anche a pezzi («pz», «u» = ultimo). None se storto o non ancora completo."""
+        try:
+            d = json.loads(m)
+            if isinstance(d, dict) and d.get("t") == "pz":
+                mid, testo = d.get("i"), str(d.get("s", ""))
+                if sess.a_pezzi[0] != mid:
+                    sess.a_pezzi = [mid, [], 0]
+                sess.a_pezzi[1].append(testo)
+                sess.a_pezzi[2] += len(testo)
+                if sess.a_pezzi[2] > 16_000_000:
+                    sess.a_pezzi = [None, [], 0]
+                    return None
+                if not d.get("u"):
+                    return None
+                intero, sess.a_pezzi = "".join(sess.a_pezzi[1]), [None, [], 0]
+                d = json.loads(intero)
+            return d if isinstance(d, dict) else None
+        except (ValueError, TypeError):
+            return None
 
     def manda(self, chiave, dati):
         """Dalla finestra: comandi, chat, scelta dello schermo (gli appunti con manda_appunti)."""

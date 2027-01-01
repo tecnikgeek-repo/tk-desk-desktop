@@ -130,7 +130,8 @@ def main():
         for k in tasti:
             tasto(w, k, 1)
         for k in reversed(tasti):
-            tasto(w, k, 0)
+            if not (util.IS_MAC and len(k) == 1):      # il Mac non dice quando si lascia una lettera con Cmd
+                tasto(w, k, 0)
 
     def premuti(da=0):
         return [(x[1], x[2]) for x in esec.registro[da:] if x[0] == "tasto"]
@@ -155,7 +156,7 @@ def main():
 
     def testo_lungo():
         m = QMimeData()
-        m.setText("à" * 700_000)
+        m.setText("à\"" * 350_000)
         m.setHtml("<b>grassetto</b>")
         cb.setMimeData(m)
         n = len(ev["appunti"])
