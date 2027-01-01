@@ -15,7 +15,9 @@ from PySide6.QtWidgets import QApplication
 
 from tkdesk import util
 
-CODA_REMOTO = 1.5      # secondi senza mouse da lontano: le finestre tornano normali
+# secondi senza mouse da lontano: le finestre tornano normali. Il Mac applica il cambio con un attimo di ritardo e il
+# primo clic dopo una pausa finirebbe ancora sulla barra: lì tornano normali solo quando si muove chi è davanti
+CODA_REMOTO = 3600 if util.IS_MAC else 1.5
 DIRITTO_LOCALE = 1.5   # chi è davanti ha mosso il mouse: per questo tempo le finestre restano sue
 SCARTO = 4             # pixel di differenza tollerati tra dove è stato messo il mouse e dove lo si legge
 
@@ -65,6 +67,8 @@ class Passante(QObject):
             return
         if QThread.currentThread() is self.thread():
             self._applica(True)
+            if util.IS_MAC:
+                time.sleep(0.05)
             return
         self._fatto.clear()
         self._chiedi.emit(True)

@@ -21,7 +21,7 @@ from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
 
 from tkdesk import VERSION, pro, util  # noqa: E402
 
-FOTO = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp()
+FOTO = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else tempfile.mkdtemp()
 os.makedirs(FOTO, exist_ok=True)
 FALLITI = []
 
@@ -128,11 +128,12 @@ def main():
     gira(0.4)
     esito("doppio clic da lontano", ("SOTTO", "MouseButtonDblClick") in spia.visti, spia.visti)
     esito("la barra resta visibile", barra.isVisible())
-    gira(2.2)
+    es.mouse.position = (punto[0] + 200, punto[1] + 300)       # adesso il mouse lo muove chi è davanti
+    gira(0.5)
     spia.visti.clear()
     clic(da_lontano=False)
     gira(0.3)
-    esito("dopo una pausa la barra è di nuovo cliccabile", bool(spia.visti) and not any(n == "SOTTO" for n, _ in spia.visti),
+    esito("si muove chi è davanti: la barra è di nuovo cliccabile", bool(spia.visti) and not any(n == "SOTTO" for n, _ in spia.visti),
           spia.visti)
     ps.spegni()
 

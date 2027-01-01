@@ -660,8 +660,16 @@ def _objc():
     return objc, ctypes.cast(objc.objc_msgSend, ctypes.c_void_p).value
 
 
+def _mac_senza_schermo():
+    """Mac con Qt «offscreen» (prove): le finestre non sono vere, chiamare il sistema chiude il programma."""
+    from PySide6.QtGui import QGuiApplication
+    return IS_MAC and QGuiApplication.platformName() != "cocoa"
+
+
 def clic_attraverso(widget, si):
     """I clic passano (o non passano più) a quello che c'è sotto la finestra, che resta visibile."""
+    if _mac_senza_schermo():
+        return
     if IS_WIN:
         import ctypes
         u = ctypes.WinDLL("user32")
@@ -700,6 +708,8 @@ def nascondi_dalla_cattura(widget):
     widget.setProperty("tk_nascosta", True)
     if PASSANTE is not None and PASSANTE.attivo:
         PASSANTE.aggiungi(widget)
+    if _mac_senza_schermo():
+        return
     try:
         import ctypes
         wid = int(widget.winId())
