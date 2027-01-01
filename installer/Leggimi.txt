@@ -22,12 +22,16 @@ dopo ogni tentativo sbagliato oltre il terzo (con blocchi di 1, 5 e 15 minuti). 
 una barra con "Termina": la premi e il collegamento si chiude subito. Se chi ti aiuta registra
 la sessione, sulla barra vedi "REC".
 I file che ti mandano arrivano solo se li accetti (massimo 2 GB) e Windows li tratta come
-scaricati da internet. Gli appunti (testo copiato) passano solo se li accendi nelle Impostazioni.
+scaricati da internet. Quando premi "Accetta" scegli cosa puo' fare chi ti aiuta: usare mouse e
+tastiera, copiare e incollare, mandare file. Lo cambi quando vuoi da "Permessi", sulla barra.
+Se manca un permesso del sistema, tk-desk ti mostra passo passo come darlo.
 
 PER AIUTARE UN ALTRO COMPUTER
 Scrivi ID e password che ti detta l'altra persona e premi "Collegati": dall'altra parte devono
 premere "Accetta". Vedi il suo schermo e usi mouse e tastiera, puoi mandargli file, scrivergli
 in chat o chiamarlo a voce con "Chiamata". Puoi tenere aperte piu' sessioni e registrarle.
+Copia e incolla funzionano tra i due computer: testo, immagini, file e cartelle. Copia da una
+parte (Ctrl+C) e incolla dall'altra (Ctrl+V). I file tagliati si copiano: l'originale resta.
 
 ACCESSO NON PRESIDIATO
 Con una password fissa scelta da te si entra senza che nessuno prema "Accetta": dalla solo a chi
