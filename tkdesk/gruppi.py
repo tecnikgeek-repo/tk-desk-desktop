@@ -89,6 +89,64 @@ def _libero(cartella, nome):
     return p
 
 
+class Ritmo:
+    """Velocità dell'invio dei file, una per sessione. Con una rete lenta quello che si manda si mette in fila per strada:
+    mouse e tastiera arrivano tardi e il collegamento sembra morto. Ogni 16 KB si chiede un'eco (un gruppo con n = -1,
+    a cui chi conosce i gruppi risponde subito «gruppo-no») e si tiene in viaggio solo quello che passa in fretta."""
+    MINIMA, MASSIMA, SILENZIO = 16 * 1024, 1024 * 1024, 60
+
+    def __init__(self, manda):
+        self.manda = manda
+        self.echi = {}                      # codice -> (byte, quando)
+        self.finestra, self.in_volo, self.da_segnare, self.base = 64 * 1024, 0, 0, 0.25
+        self.risposta = time.monotonic()
+        self.sveglia = asyncio.Event()
+
+    async def posto(self, byte, fermo):
+        """Aspetta che ci sia posto per `byte`; smette se `fermo()` diventa vero."""
+        if not self.in_volo:
+            self.risposta = time.monotonic()
+        while self.in_volo and self.in_volo + byte > self.finestra and not fermo():
+            self._segna()
+            self.sveglia.clear()
+            try:
+                await asyncio.wait_for(self.sveglia.wait(), 0.25)
+            except asyncio.TimeoutError:
+                if time.monotonic() - self.risposta > self.SILENZIO:
+                    self.echi.clear()
+                    self.in_volo = self.da_segnare = 0
+                    raise ErroreGruppo("l'altro computer non ha confermato") from None
+        self.in_volo += byte
+        self.da_segnare += byte
+
+    def spedito(self):
+        if self.da_segnare >= self.MINIMA:
+            self._segna()
+
+    def _segna(self):
+        if self.da_segnare:
+            gid = secrets.token_hex(4)
+            self.echi[gid] = (self.da_segnare, time.monotonic())
+            self.da_segnare = 0
+            self.manda({"t": "gruppo", "g": gid, "scopo": "appunti", "n": -1})
+
+    def eco(self, gid):
+        """Vero se `gid` era un'eco."""
+        if gid not in self.echi:
+            return False
+        byte, quando = self.echi.pop(gid)
+        self.risposta = time.monotonic()
+        ritardo = self.risposta - quando
+        self.in_volo -= byte
+        self.base = min(self.base, ritardo)         # distanza della rete, senza code
+        if ritardo < self.base + 0.12:
+            self.finestra = min(self.finestra + self.MINIMA, self.MASSIMA)
+        elif ritardo > self.base + 0.25:
+            self.finestra = max(self.finestra * 7 // 10, self.MINIMA)
+        self.sveglia.set()
+        return True
+
+
 class Gruppi:
     """Parte del Motore (usa _manda, _nel_ciclo, _in_thread, _sessione, s)."""
 
@@ -142,7 +200,13 @@ class Gruppi:
                             fatto.result()      # l'altro ha detto no a metà
                         if s.chiusa:
                             raise ErroreGruppo("la sessione si è chiusa")
+                        await s.ritmo.posto(len(pezzo), lambda: s.chiusa or fatto.done())
+                        if fatto.done():
+                            fatto.result()
+                        if s.chiusa:
+                            raise ErroreGruppo("la sessione si è chiusa")
                         s.canale.send(fid.encode() + pezzo)
+                        s.ritmo.spedito()
                         resto -= len(pezzo)
                         fatti += len(pezzo)
                         if time.monotonic() - ultimo > 0.25:
@@ -181,6 +245,8 @@ class Gruppi:
             if fut and not fut.done():
                 fut.set_result(True)
         elif t == "gruppo-no":
+            if sess.ritmo.eco(gid):
+                return True
             motivo = str(d.get("motivo") or "rifiutato")[:200]
             for fut in sess.gruppi_out.get(gid, ()):
                 if not fut.done():
@@ -205,6 +271,8 @@ class Gruppi:
         scopo, n, totale = d.get("scopo"), _intero(d.get("n")), _intero(d.get("size"))
         if not gid or gid in sess.gruppi_in or scopo not in SCOPI:
             return
+        if n < 0:                               # eco: vedi Ritmo
+            return self._manda(sess, {"t": "gruppo-no", "g": gid})
         if not 0 <= n <= MAX_VOCI or not 0 <= totale <= util.LIMITE_FILE or len(sess.gruppi_in) >= 4:
             return self._no_gruppo(sess, gid, "troppi file o più di 2 GB")
         if scopo == "scrivania":
