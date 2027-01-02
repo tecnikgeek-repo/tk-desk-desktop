@@ -59,7 +59,7 @@ from tkdesk import VERSION, centralino as ce, util
 from tkdesk import audio as au
 from tkdesk import pake
 from tkdesk.comandi import Esecutore
-from tkdesk.gruppi import Gruppi
+from tkdesk.gruppi import ErroreGruppo, Gruppi, Ritmo
 from tkdesk.lingua import N, T
 
 # STUN di Google: dice a ogni computer il suo indirizzo pubblico, per il collegamento diretto (vedi Leggimi)
@@ -130,6 +130,39 @@ def _alza_bitrate():
             aioice.ice.Connection.get_component_candidates = piu_veloce
     except Exception:
         pass
+    try:
+        _rete_lenta()
+    except Exception as exc:
+        print("tk-desk: controllo del collegamento non adattato:", exc)
+
+
+def _rete_lenta():
+    """Ogni 5 secondi aioice chiede all'altra parte se c'è ancora: una domanda sola, mezzo secondo per rispondere, e dopo
+    sei domande a vuoto chiude. Con la rete lenta e un file in viaggio la risposta arriva, ma più tardi: cadeva un
+    collegamento buono. Qui la domanda si ripete e si aspetta fino a 7,5 secondi; si chiude dopo 35 senza risposte."""
+    import random
+    from aioice import ice, stun
+    if getattr(ice.Connection.query_consent, "_tk_desk", False):
+        return
+
+    async def query_consent(self):
+        ultima = time.monotonic()
+        while True:
+            await asyncio.sleep(ice.CONSENT_INTERVAL * (0.8 + 0.4 * random.random()))
+            for pair in list(self._nominated.values()):
+                try:
+                    await pair.protocol.request(
+                        self.build_request(pair, nominate=False), pair.remote_addr,
+                        integrity_key=self.remote_password.encode("utf8"), retransmissions=3)
+                    ultima = time.monotonic()
+                except stun.TransactionError:
+                    pass
+                if time.monotonic() - ultima > 35:
+                    _diagnosi("dall'altra parte non risponde più nessuno")
+                    self._query_consent_task = None
+                    return await self.close()
+    query_consent._tk_desk = True
+    ice.Connection.query_consent = query_consent
 
 
 def _vp8_per_lo_schermo():
@@ -250,6 +283,7 @@ class _Sessione:
         self.permessi = {"comandi": True, "appunti": True, "file": True}   # li decide il computer controllato
         self.fidata = False           # entrato con la password fissa: non c'è nessuno davanti a rispondere
         self.funzioni = 0             # cosa sa fare la tk-desk dall'altra parte
+        self.ritmo = None             # velocità dei file (gruppi.Ritmo), la mette il Motore
         self.ultimo_input = 0.0       # controllato: quando è arrivato l'ultimo clic o tasto
         self.blocco_visto = 0.0
         self.a_pezzi = [None, [], 0]  # messaggio lungo in arrivo: codice, pezzi, caratteri
@@ -672,6 +706,7 @@ class Motore(Gruppi):
 
         pc = RTCPeerConnection(RTCConfiguration([RTCIceServer(u) for u in STUN] + await self._ponte()))
         sess = _Sessione(da, da, pc)
+        sess.ritmo = Ritmo(lambda d, x=sess: self._manda(x, d))
         sess.info = {"nome": d.get("nome", ""), "piattaforma": d.get("piattaforma", ""), "fissa": con_fissa}
         sess.permessi, sess.fidata = permessi, con_fissa
         sess.sorgente = (self._sorgente_factory or _sorgente_vera)()
@@ -950,6 +985,7 @@ class Motore(Gruppi):
         self.s.stato_chiamata.emit(chiave_s, T("Preparo il collegamento…"))
         pc = RTCPeerConnection(RTCConfiguration([RTCIceServer(u) for u in STUN] + await self._ponte()))
         sess = _Sessione(chiave_s, id_remoto, pc)
+        sess.ritmo = Ritmo(lambda d, x=sess: self._manda(x, d))
         self._uscite[chiave_s] = sess
         pc.addTransceiver("video", direction="recvonly")
         pc.addTrack(au.crea_traccia(self.audio, lambda: sess.voce))
@@ -1264,7 +1300,16 @@ class Motore(Gruppi):
                     break
                 while s.canale.bufferedAmount > 1_000_000 and not s.chiusa:
                     await asyncio.sleep(0.02)
+                if s.funzioni >= 2:             # le versioni di prima non rispondono all'eco
+                    try:
+                        await s.ritmo.posto(len(pezzo), lambda: s.chiusa or fid in s.file_fermati)
+                    except ErroreGruppo:
+                        return self.s.file_rifiutato.emit(chiave, nome, N("l'altro computer non ha confermato"))
+                if s.chiusa or fid in s.file_fermati:
+                    return
                 s.canale.send(fid.encode() + pezzo)
+                if s.funzioni >= 2:
+                    s.ritmo.spedito()
                 fatti += len(pezzo)
                 if fatti == totale or fatti % (PEZZO_FILE * 32) == 0:
                     self.s.file_avanzamento.emit(chiave, nome, fatti, totale)
